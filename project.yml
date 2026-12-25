@@ -85,6 +85,9 @@ targets:
         type: syncedFolder
     dependencies:
       - target: Quire
+      # The fixture server and its self-tested types (FlyingFox comes with it).
+      - package: QuireKit
+        product: QuireTestSupport
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ezragubbay.quire.uitests

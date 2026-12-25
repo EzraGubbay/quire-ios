@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  The ONE place for the app's Info.plist keys (no INFOPLIST_KEY_* build settings). Values in $(…) come from build
+  The ONE place for the Info.plist keys of the app (no INFOPLIST_KEY_* build settings). Values in $(…) come from build
   settings: the bundle id from project.yml, versions from Config/Version.xcconfig.
 -->
 <plist version="1.0">
@@ -41,6 +41,14 @@
 	<string>public.app-category.education</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+#if DEBUG
+	<!-- UI tests talk plain http to the fixture server on the loopback address. Never in Release. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+#endif
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

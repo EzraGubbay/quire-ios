@@ -22,4 +22,16 @@ final class AppIdentityTests: XCTestCase {
     func testDeclaresNoNonExemptEncryption() {
         XCTAssertEqual(info["ITSAppUsesNonExemptEncryption"] as? Bool, false)
     }
+
+    /// UI tests reach the fixture server over plain http on the loopback address. Release builds must not carry
+    /// this exception.
+    func testDebugBuildAllowsLocalNetworkingOnly() throws {
+        #if DEBUG
+            let security = try XCTUnwrap(info["NSAppTransportSecurity"] as? [String: Any])
+            XCTAssertEqual(security["NSAllowsLocalNetworking"] as? Bool, true)
+            XCTAssertEqual(security.count, 1)
+        #else
+            XCTAssertNil(info["NSAppTransportSecurity"])
+        #endif
+    }
 }

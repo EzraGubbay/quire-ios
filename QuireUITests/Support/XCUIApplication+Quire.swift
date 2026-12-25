@@ -1,13 +1,24 @@
+import QuireTestSupport
 import XCTest
 
 extension XCUIApplication {
-    /// Launches the app under test with the UI-test flag (animations off, test overrides honoured) and stops the
-    /// test at the first failure.
-    static func launchQuire(for testCase: XCTestCase, extraArguments: [String] = []) -> XCUIApplication {
+    /// Launches the app under test with the UI-test flag (animations off, test overrides honoured) and empty
+    /// storage, and stops the test at the first failure. Pass `server` to point the app at it (from
+    /// `startFixtureServer()`), and `token` to start paired. Calling `launch()` again keeps the same storage.
+    static func launchQuire(
+        for testCase: XCTestCase,
+        server: FixtureServer? = nil,
+        token: String? = nil,
+        extraArguments: [String] = []
+    ) -> XCUIApplication {
         testCase.continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-UITest"] + extraArguments
+        app.launchEnvironment["QUIRE_TEST_NAMESPACE"] = UUID().uuidString
+        app.launchEnvironment["QUIRE_TEST_BASE_URL"] = server?.baseURL.absoluteString
+        app.launchEnvironment["QUIRE_TEST_TOKEN"] = token
         app.launch()
+        testCase.addTeardownBlock { @MainActor in app.terminate() }
         return app
     }
 

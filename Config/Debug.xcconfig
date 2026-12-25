@@ -1,1 +1,4 @@
 #include "Base.xcconfig"
+
+// Keeps the `#if DEBUG` block of Quire/Info.plist (see Base.xcconfig).
+INFOPLIST_PREPROCESSOR_DEFINITIONS = DEBUG
