@@ -28,6 +28,8 @@ env:
   XCODEGEN_VERSION: 2.49.1
   XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
   SIM_DEVICE_TYPE: iPhone 16
+  # Newest iOS runtime of the pinned Xcode on macos-26. scripts/simulator.sh fails if the image drops it: bump deliberately.
+  SIM_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-26-5
   TEST_PRODUCTS: build/Quire.xctestproducts
   WORKSPACE_RESOLVED: Quire.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 
@@ -41,6 +43,8 @@ jobs:
       ui_tests: ${{ steps.d.outputs.ui_tests }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # the PR merge commit and its base parent, for the pins guard
       - id: d
         name: Detect what exists yet
         run: |
@@ -53,6 +57,17 @@ jobs:
         run: |
           if git ls-files | grep -E '\.(p12|mobileprovision|cer|jks|keystore)$|(^|/)AuthKey_[^/]*\.p8$|(^|/)\.env|(^|/)Signing\.local\.xcconfig$|xcuserdata/'; then
             echo "::error::Signing material, keys, .env files or xcuserdata must never be committed."; exit 1
+          fi
+      # A newer local Xcode rewrites the workspace Package.resolved (other originHash, other transitive identities), and
+      # CI then fails check-pins. Pins change only together with a dependency change or an Xcode bump.
+      - name: Package pins change only with Package.swift or .xcode-version
+        if: github.event_name == 'pull_request'
+        run: |
+          changed="$(git diff --name-only HEAD^1 HEAD)"
+          if grep -qE '(^|/)Package\.resolved$' <<<"$changed" \
+             && ! grep -qxE 'Packages/QuireKit/Package\.swift|\.xcode-version' <<<"$changed"; then
+            echo "::error::Package.resolved changed without a change to Packages/QuireKit/Package.swift or .xcode-version. Restore the pins: git checkout origin/main -- Packages/QuireKit/Package.resolved $WORKSPACE_RESOLVED"
+            exit 1
           fi
 
   lint:

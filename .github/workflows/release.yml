@@ -39,6 +39,8 @@ jobs:
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      SIM_DEVICE_TYPE: iPhone 16
+      SIM_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-26-5
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,6 +50,13 @@ jobs:
         run: bash scripts/check-version-test.sh
       - name: Tag equals MARKETING_VERSION and is on main
         run: scripts/check-version.sh "$TAG"
+      # The release gate of docs/CI-SPEC.md, enforced at tag time too: while feature PRs target main directly (no dev-rc
+      # yet), the PR-level gate never runs.
+      - name: Release gate (no skipped journey cases)
+        run: |
+          if grep -rn 'XCTSkip("QMOB' QuireUITests/; then
+            echo "::error::Skipped journey cases remain; a release tag needs every journey green."; exit 1
+          fi
       - name: Signing secrets present?
         id: gate
         run: |

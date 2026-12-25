@@ -9,13 +9,13 @@ Job names are the required status-check contexts. Do not rename them.
 
 | Workflow | Job | Runs on | Trigger | What it does | Required on |
 |---|---|---|---|---|---|
-| `ci.yml` | `detect` | ubuntu | PR into `dev-rc`/`main`, push to `dev-rc`/`main`, dispatch | Decides which jobs are live (project exists, UI tests exist). **Secret guard**: fails if a `.p12`, `.mobileprovision`, `.cer`, `AuthKey_*.p8`, `.env*`, `Signing.local.xcconfig` or `xcuserdata/` is tracked | `dev-rc`, `main` |
+| `ci.yml` | `detect` | ubuntu | PR into `dev-rc`/`main`, push to `dev-rc`/`main`, dispatch | Decides which jobs are live (project exists, UI tests exist). **Secret guard**: fails if a `.p12`, `.mobileprovision`, `.cer`, `AuthKey_*.p8`, `.env*`, `Signing.local.xcconfig` or `xcuserdata/` is tracked. **Pins guard** (PRs): fails if a `Package.resolved` changed without a change to `Packages/QuireKit/Package.swift` or `.xcode-version` | `dev-rc`, `main` |
 | `ci.yml` | `lint` | macOS | same | `swiftlint --strict` and `swift-format lint --strict` | `dev-rc`, `main` |
 | `ci.yml` | `build` | macOS | same | Committed `Quire.xcodeproj` equals what `project.yml` generates; the packages Xcode resolves equal the committed workspace pins (`scripts/ci/check-pins.py`); `xcodebuild build-for-testing` for the Simulator, producing `Quire.xctestproducts` (uploaded for the test jobs) | `dev-rc`, `main` |
 | `ci.yml` | `unit-tests` | macOS | same, after `build` | `xcodebuild test-without-building -skip-testing:QuireUITests` on the pinned Simulator (every QuireKit test target and the host-app `QuireTests`), then `swift test --package-path Packages/QuireKit` on macOS | `dev-rc`, `main` |
 | `ci.yml` | `e2e` | macOS | PR into `main`, push, dispatch; after `build` | `xcodebuild test-without-building -only-testing:QuireUITests`; on a release PR (`dev-rc` → `main`) first the **release gate** | `main` |
 | `contract-drift.yml` | `contract-drift` | ubuntu | PR, push, daily, dispatch | `sync-contract.sh` self-test; vendored files match `INDEX.json`; `CONTRACT_SHA` matches; vendored OpenAPI hashes to `generatedFrom`; quire `main`'s `INDEX.json` equals `CONTRACT_SHA`, else prints added/removed/changed files. A network failure is reported as such, never as a pass | `main` |
-| `release.yml` | `release` | macOS | tag `v*`, dispatch | Tag = `MARKETING_VERSION` and on `main`; if the signing secrets exist: unit tests, archive, upload to TestFlight, GitHub Release with dSYMs. Without the secrets it **skips the signed steps with a notice and stays green** | — |
+| `release.yml` | `release` | macOS | tag `v*`, dispatch | Tag = `MARKETING_VERSION` and on `main`; the release gate; if the signing secrets exist: unit tests, archive, upload to TestFlight, GitHub Release with dSYMs. Without the secrets it **skips the signed steps with a notice and stays green** | — |
 
 A job skipped by `detect` satisfies a required check.
 
@@ -25,9 +25,9 @@ A job skipped by `detect` satisfies a required check.
 |---|---|---|
 | Xcode | `.xcode-version` | `scripts/ci/select-xcode.sh` fails, listing what is installed, if the runner lacks it. Bump image and pin together |
 | Runner image | `runs-on: macos-26` in the workflows | |
-| XcodeGen | `XCODEGEN_VERSION` + `XCODEGEN_SHA256` in `ci.yml` | Checksum-verified release zip |
-| Simulator | `SIM_DEVICE_TYPE` in `ci.yml`, `scripts/simulator.sh` | Newest installed iOS runtime unless `SIM_RUNTIME` is set. Snapshot tests (iE2-S4) must pin `SIM_RUNTIME` |
-| SwiftPM dependencies (Xcode builds) | `Quire.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`, written by the CI Xcode | CI fails if Xcode resolves anything else. To re-pin, commit the `package-resolved` artifact of a CI run. Xcode versions resolve differently and disagree on `originHash`, so a file written by a newer local Xcode is not a valid pin |
+| XcodeGen | `XCODEGEN_VERSION` + `XCODEGEN_SHA256` in `ci.yml` | Checksum-verified release zip. `scripts/generate-project.sh` refuses any other local version |
+| Simulator | `SIM_DEVICE_TYPE` + `SIM_RUNTIME` in `ci.yml` and `release.yml`, `scripts/simulator.sh` | `scripts/simulator.sh` fails if the image lacks the runtime: bump image, Xcode and runtime together. Locally it uses the newest installed runtime unless `SIM_RUNTIME` is set. The CI image has no iOS 18 runtime; the iOS 18.0 floor is enforced at compile time (availability checks), at run time only by local runs on an iOS 18 Simulator |
+| SwiftPM dependencies (Xcode builds) | `Quire.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`, written by the CI Xcode | CI fails if Xcode resolves anything else. To re-pin, commit the `package-resolved` artifact of a CI run. Xcode versions resolve differently and disagree on `originHash`, so a file written by a newer local Xcode is not a valid pin. **Never commit either `Package.resolved`** unless the PR changes `Package.swift` or `.xcode-version` (the pins guard enforces this); if a local build rewrote one, `git checkout origin/main -- <file>` before committing |
 | SwiftPM dependencies (`swift test`) | `Packages/QuireKit/Package.resolved` | Same direct versions; informational for transitive ones |
 
 ## Release gate
@@ -37,7 +37,7 @@ cases are skipped with exactly that literal plus the epic id; keep the literal o
 `QuireUITests/`, or the grep false-fails.
 
 Bootstrap note: until the owner creates `dev-rc` and its rulesets (M0-H3), feature PRs target `main` directly and the
-gate does not apply to them. Do not land skipped journey cases on `main` in that period unless the owner agrees.
+PR gate does not apply to them; `release.yml` runs the same grep on every release tag, so no tag ships a skipped case. Do not land skipped journey cases on `main` in that period unless the owner agrees.
 
 ## Signing and secrets
 
