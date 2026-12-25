@@ -145,9 +145,9 @@ agent/<story-id>-<slug>  ──PR──▶  main  ──tag v<version>──▶ 
 - **Per epic:** the epic's UI-test journey is written before its stories (skipped with a `QMOB-iE<n>` marker), each
   story un-skips what it satisfies, and the epic is done when none remain. Never write the skip literal in comments
   or doc strings: the release gate greps for it.
-- **Open question:** whether skipped journey tests (`XCTSkip("QMOB…")`) may land on `main` is pending with the owner
-  ([docs/spec/open-decisions.md](docs/spec/open-decisions.md)). Until answered, do not land one without the owner's
-  agreement. `release.yml` refuses any tag that contains one.
+- Skipped journey tests (`XCTSkip("QMOB…")`) may land on `main` (owner decision, 2026-12-25;
+  [docs/spec/open-decisions.md](docs/spec/open-decisions.md) D15). `release.yml` refuses any tag that still contains
+  one, so no release ships a skipped case.
 - Network code is tested against the shared contract fixtures (`docs/api/fixtures/mobile-v1/` in `EzraGubbay/quire`).
 
 ## Working rules

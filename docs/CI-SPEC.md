@@ -37,7 +37,7 @@ cases are skipped with exactly that literal plus the epic id; keep the literal o
 `QuireUITests/`, or the grep false-fails.
 
 Bootstrap note: until the owner creates `dev-rc` and its rulesets (M0-H3), feature PRs target `main` directly and the
-PR gate does not apply to them; `release.yml` runs the same grep on every release tag, so no tag ships a skipped case. Do not land skipped journey cases on `main` in that period unless the owner agrees.
+PR gate does not apply to them; `release.yml` runs the same grep on every release tag, so no tag ships a skipped case. The owner has agreed that skipped journey cases may land on `main` in that period (2026-12-25).
 
 ## Signing and secrets
 

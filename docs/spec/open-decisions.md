@@ -20,12 +20,7 @@ Each has a recommendation. Rows marked **Resolved** (2026-12-25) are settled; th
 | D12 | Text selection and search in the PDF viewer | Off (Android parity) vs on | **Selection on, search UI in extras (iE10-S4)** | PDFKit gives selection free and it helps copying formulas into chat; search is extra UI work | M2 |
 | D13 | Hebrew UI | English only (Android parity) vs Hebrew translation | **Resolved: English, String Catalog from day one** | Parity, and translation stays cheap later | M1 |
 | D14 | Timing | Start now vs after Android's in-flight A7 (change feed) lands | **Start M0 now** | M1 to M3 need nothing from A7; M4 is months away | now |
-
-### Pending with the owner
-
-- **May skipped journey tests (`XCTSkip("QMOB…")`) land on `main`?** The journey-first stories commit them, and with
-  no `dev-rc` yet they would land on `main`. [CI-SPEC.md](../CI-SPEC.md) says not without the owner's agreement.
-  `release.yml` already refuses any tag that contains one.
+| **D15** | Skipped journey tests on `main` | Allow vs forbid until `dev-rc` exists | **Resolved: allow** (owner, 2026-12-25) | Journey-first stories commit skipped cases, and with no `dev-rc` yet they land on `main`. `release.yml` refuses any tag that still contains one, so nothing ships skipped | now |
 
 ## 2. Risks
 
