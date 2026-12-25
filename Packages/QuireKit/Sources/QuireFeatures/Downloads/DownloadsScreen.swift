@@ -9,6 +9,7 @@ struct DownloadsScreen: View {
             systemImage: "arrow.down.circle",
             message: "Files you download for offline reading appear here."
         )
+        .placeholderIdentifier(.downloads)
         .navigationTitle("Downloads")
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen-downloads")

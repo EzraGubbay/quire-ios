@@ -17,21 +17,23 @@ public struct ShellView: View {
     public var body: some View {
         TabView(selection: Binding(get: { router.selectedTab }, set: { router.select($0) })) {
             Tab(value: AppTab.courses) {
-                stack(for: .courses) { CoursesScreen() }
+                stack(for: .courses) { CoursesEntry(destination: .list) }
             } label: {
                 Label("Courses", systemImage: "books.vertical")
             }
             Tab(value: AppTab.downloads) {
-                stack(for: .downloads) { DownloadsScreen() }
+                stack(for: .downloads) { DownloadsEntry() }
             } label: {
                 Label("Downloads", systemImage: "arrow.down.circle")
             }
             Tab(value: AppTab.chats) {
-                stack(for: .chats) { ChatsScreen() }
+                stack(for: .chats) { ChatEntry(destination: .recent) }
             } label: {
                 Label("Chats", systemImage: "bubble.left.and.text.bubble.right")
             }
         }
+        // Feature screens navigate through `@Environment(Router.self)`.
+        .environment(router)
         .quireTheme()
         .onAppear {
             if let storedNavigation { router.restore(from: storedNavigation) }
@@ -57,22 +59,6 @@ public struct ShellView: View {
                 .navigationDestination(for: Route.self) { route in
                     RouteDestination(route: route)
                 }
-        }
-    }
-}
-
-/// Maps a `Route` to its screen. Feature stories replace their placeholder case here.
-struct RouteDestination: View {
-    let route: Route
-
-    var body: some View {
-        switch route {
-        case .settings:
-            SettingsScreen()
-        case .course, .viewer, .note, .courseThreads, .conversation, .search, .uploads:
-            PlaceholderScreen("Coming soon", systemImage: "hammer", message: "This screen is not built yet.")
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("screen-placeholder")
         }
     }
 }

@@ -9,6 +9,7 @@ struct ChatsScreen: View {
             systemImage: "bubble.left.and.text.bubble.right",
             message: "Your recent conversations with the course AI appear here."
         )
+        .placeholderIdentifier(.chat)
         .navigationTitle("Chats")
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen-chats")

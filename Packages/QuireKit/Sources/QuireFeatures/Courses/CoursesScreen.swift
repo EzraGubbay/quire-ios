@@ -9,6 +9,7 @@ struct CoursesScreen: View {
             systemImage: "books.vertical",
             message: "Pair this iPhone with your Quire server to see your courses here."
         )
+        .placeholderIdentifier(.courses)
         .navigationTitle("Courses")
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("screen-courses")

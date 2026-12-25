@@ -1,3 +1,8 @@
+import QuireAPI
+import QuireSession
+import QuireStore
+import QuireSync
+import QuireTransfers
 import SwiftUI
 
 /// Everything a feature needs from the outside world, built once by the app's `CompositionRoot` and read with
@@ -9,9 +14,32 @@ import SwiftUI
 public struct AppEnvironment: Sendable {
     /// Version and build of the running app.
     public var appInfo: AppInfo
+    public var apiClient: any APIServing
+    public var chat: any ChatStreaming
+    public var sessionStore: any SessionStoring
+    public var library: any LibraryStoring
+    public var downloads: any DownloadManaging
+    public var uploads: any UploadManaging
+    public var sync: any SyncScheduling
 
-    public init(appInfo: AppInfo) {
+    public init(
+        appInfo: AppInfo,
+        apiClient: any APIServing = UnimplementedAPIClient(),
+        chat: any ChatStreaming = UnimplementedChatStream(),
+        sessionStore: any SessionStoring = UnimplementedSessionStore(),
+        library: any LibraryStoring = UnimplementedLibraryStore(),
+        downloads: any DownloadManaging = UnimplementedDownloads(),
+        uploads: any UploadManaging = UnimplementedUploads(),
+        sync: any SyncScheduling = UnimplementedSyncScheduler()
+    ) {
         self.appInfo = appInfo
+        self.apiClient = apiClient
+        self.chat = chat
+        self.sessionStore = sessionStore
+        self.library = library
+        self.downloads = downloads
+        self.uploads = uploads
+        self.sync = sync
     }
 
     /// Safe defaults for SwiftUI previews and view tests: fakes only, no I/O.
