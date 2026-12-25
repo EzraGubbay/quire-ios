@@ -4,7 +4,8 @@ import SwiftUI
 /// The tab shell: Courses, Downloads and Chats, each with its own `NavigationStack`, so switching tabs keeps every
 /// stack and scroll position. Settings is pushed from the toolbar of each tab root.
 ///
-/// Accessibility identifiers reuse Android's E2 test tags unchanged (docs/e2e/iE2-shell.md).
+/// Accessibility identifiers reuse Android's E2 test tags unchanged (docs/e2e/iE2-shell.md). SwiftUI cannot set an
+/// identifier on a tab bar item, so UI tests address tabs by position (`AppTab.allCases` order).
 public struct ShellView: View {
     @Bindable private var router: Router
     @SceneStorage("quire.router") private var storedNavigation: Data?
@@ -19,19 +20,16 @@ public struct ShellView: View {
                 stack(for: .courses) { CoursesScreen() }
             } label: {
                 Label("Courses", systemImage: "books.vertical")
-                    .accessibilityIdentifier("nav-courses")
             }
             Tab(value: AppTab.downloads) {
                 stack(for: .downloads) { DownloadsScreen() }
             } label: {
                 Label("Downloads", systemImage: "arrow.down.circle")
-                    .accessibilityIdentifier("nav-downloads")
             }
             Tab(value: AppTab.chats) {
                 stack(for: .chats) { ChatsScreen() }
             } label: {
                 Label("Chats", systemImage: "bubble.left.and.text.bubble.right")
-                    .accessibilityIdentifier("nav-chats")
             }
         }
         .quireTheme()

@@ -8,7 +8,7 @@ finds UI by `accessibilityIdentifier` only, using Android's kebab-case tags unch
 | Identifier | Meaning | Placed by |
 |---|---|---|
 | `app-root` | Root of the app (smoke test) | scaffold |
-| `nav-courses`, `nav-downloads`, `nav-chats` | Tab bar items | scaffold |
+| `nav-courses`, `nav-downloads`, `nav-chats` | Tab bar items (see note) | scaffold |
 | `screen-courses`, `screen-downloads`, `screen-chats` | Root of each tab | scaffold |
 | `action-settings` | Toolbar action that pushes Settings | scaffold |
 | `screen-settings` | Root of Settings | scaffold |
@@ -16,6 +16,10 @@ finds UI by `accessibilityIdentifier` only, using Android's kebab-case tags unch
 | `screen-placeholder` | Pushed destination whose feature has not landed | scaffold |
 | `setting-theme-system`, `setting-theme-light`, `setting-theme-dark` | Appearance options | iE2-S5 |
 | `course-row-{n}` | Course rows, for the scroll-state case | iE4-S2 |
+
+Note: SwiftUI cannot set an accessibility identifier on a tab bar item (`Tab` has no identifier modifier, and an
+identifier on its label is not propagated). `XCUIApplication.tab(_:)` in `QuireUITests/Support/` maps each `nav-*`
+tag to the item's position, which follows `AppTab.allCases`. Tests never match the label text.
 
 ## Cases
 
