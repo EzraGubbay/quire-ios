@@ -138,8 +138,9 @@ keeps the app installable (one per sprint already does). The App Store is possib
   and maps to the build number).
 - iOS versions are **independent** of Android's (iOS starts at 0.1.0) but follow the same meaning: one sprint = one
   minor; 1.0.0 = parity with Android's reader-first scope.
-- The app records the **minimum contract version** it needs (`QuireAPI.minimumContractVersion`) and checks
-  `GET /me` `apiVersion` after pairing and on launch. Below the minimum: a clear "update the Quire server" screen;
+- The app records the **minimum contract version** it needs (`ContractGate.minimumContractVersion` in QuireCore;
+  `QuireAPI.minimumContractVersion` forwards to it) and checks `GET /me` `apiVersion` after pairing and on launch.
+  Below the minimum: a clear "update the Quire server" screen;
   optional features (change feed 1.11, `autoKind` 1.10, APNs) are switched by version, as Android does.
 - Release notes list the vendored `contractVersion`.
 
