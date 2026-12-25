@@ -42,7 +42,8 @@ struct PairURIParserTests {
         Case(raw: "quire://pair?server=http%3A%2F%2Fq.example.com&code=ABCD2345", expected: .invalid(.insecureServer)),
         Case(raw: "quire://pair?server=not+a+url&code=ABCD2345", expected: .invalid(.insecureServer)),
         // cleartext localhost, only when flagged
-        Case(raw: "quire://pair?server=http%3A%2F%2F10.0.2.2%3A8080&code=ABCD2345", expected: .invalid(.insecureServer)),
+        Case(
+            raw: "quire://pair?server=http%3A%2F%2F10.0.2.2%3A8080&code=ABCD2345", expected: .invalid(.insecureServer)),
         Case(
             raw: "quire://pair?server=http%3A%2F%2F10.0.2.2%3A8080&code=ABCD2345",
             allowCleartextLocal: true,
