@@ -173,7 +173,8 @@ public final class FixtureServer: Sendable {
     private static func httpResponse(_ response: FixtureResponse) -> HTTPResponse {
         var headers = HTTPHeaders()
         for (name, value) in response.headers { headers[HTTPHeader(name)] = value }
-        let status = HTTPStatusCode(response.status, phrase: HTTPURLResponse.localizedString(forStatusCode: response.status))
+        let phrase = HTTPURLResponse.localizedString(forStatusCode: response.status)
+        let status = HTTPStatusCode(response.status, phrase: phrase)
         guard let pacing = response.pacing else {
             return HTTPResponse(statusCode: status, headers: headers, body: response.body)
         }

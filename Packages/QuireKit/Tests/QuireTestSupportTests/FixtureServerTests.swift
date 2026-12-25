@@ -31,6 +31,10 @@ struct FixtureServerTests {
         return (try #require(response as? HTTPURLResponse), data)
     }
 
+    private func text(_ data: Data) -> String {
+        String(bytes: data, encoding: .utf8) ?? "<not UTF-8>"
+    }
+
     @Test func listensOnLoopback() async throws {
         try await withServer { server in
             #expect(server.baseURL.host() == "127.0.0.1")
@@ -77,7 +81,10 @@ struct FixtureServerTests {
             server.enqueue("GET", "me", .json(Data("second".utf8)))
 
             var bodies: [String] = []
-            for _ in 0..<3 { bodies.append(String(decoding: try await send(server, "GET", "/me").1, as: UTF8.self)) }
+            for _ in 0..<3 {
+                let (_, body) = try await send(server, "GET", "/me")
+                bodies.append(text(body))
+            }
 
             #expect(bodies == ["first", "second", "after"])
         }
@@ -95,7 +102,7 @@ struct FixtureServerTests {
 
             #expect(exhausted.statusCode == 500)
             #expect(wrongMethod.statusCode == 500)
-            #expect(String(decoding: body, as: UTF8.self).contains("unmatched_request"))
+            #expect(text(body).contains("unmatched_request"))
             #expect(server.unmatched == ["GET /once", "DELETE /api/courses"])
             let report = try #require(server.unmatchedReport)
             #expect(report.contains("GET /once"))
@@ -169,7 +176,7 @@ struct FixtureServerTests {
                 server, "GET", "/content", headers: ["Range": range, "If-Range": "\"v1\""])
 
             #expect(response.statusCode == 206)
-            #expect(String(decoding: data, as: UTF8.self) == expected)
+            #expect(text(data) == expected)
             #expect(response.value(forHTTPHeaderField: "Content-Range") == contentRange)
         }
     }
@@ -222,7 +229,8 @@ struct FixtureServerTests {
     }
 
     @Test func fixtureDirectoryLoadsByName() throws {
-        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        let folder = FileManager.default.temporaryDirectory
+            .appending(path: UUID().uuidString, directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         try Data("{}".utf8).write(to: folder.appending(path: "me.json"))
