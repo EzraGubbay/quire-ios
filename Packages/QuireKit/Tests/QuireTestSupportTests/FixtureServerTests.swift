@@ -60,9 +60,13 @@ struct FixtureServerTests {
             server.serve("GET", "files", with: .json(Data("short".utf8)))
             server.serve("GET", "courses/a/files", with: .json(Data("long".utf8)))
 
-            #expect(try await send(server, "GET", "/v1/courses/a/files").1 == Data("long".utf8))
-            #expect(try await send(server, "GET", "/v1/courses/b/files").1 == Data("short".utf8))
-            #expect(try await send(server, "GET", "/v1/profiles").0.statusCode == 500)
+            let (_, long) = try await send(server, "GET", "/v1/courses/a/files")
+            let (_, short) = try await send(server, "GET", "/v1/courses/b/files")
+            let (partialSegment, _) = try await send(server, "GET", "/v1/profiles")
+
+            #expect(long == Data("long".utf8))
+            #expect(short == Data("short".utf8))
+            #expect(partialSegment.statusCode == 500)
         }
     }
 
