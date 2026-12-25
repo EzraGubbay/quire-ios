@@ -1,16 +1,22 @@
 import Foundation
 
-/// The vendored mobile contract (`Sources/QuireAPI/Contract`, byte-identical copies from quire) as test resources.
-/// It is bundled into QuireTestSupport through a symlink, so tests read it the same way on macOS (`swift test`)
-/// and on the Simulator. It is never part of the app.
+/// The vendored mobile contract (`Sources/QuireAPI/Contract`, byte-identical copies from quire) for tests.
+/// It is bundled into QuireTestSupport through a symlink so Simulator tests can read it (the Simulator may not read
+/// source folders the host protects). Some SwiftPM versions copy the symlink itself, which dangles inside the
+/// bundle; then the source folder is used, which macOS `swift test` can always read. Never part of the app.
 public enum ContractFixtures {
-    /// The bundled `Contract` directory.
-    public static var contractDirectory: URL {
-        guard let url = Bundle.module.url(forResource: "Contract", withExtension: nil) else {
-            preconditionFailure("Contract resources missing from QuireTestSupport")
+    /// The `Contract` directory: the bundled copy when it is complete, otherwise the source folder.
+    public static let contractDirectory: URL = {
+        if let bundled = Bundle.module.url(forResource: "Contract", withExtension: nil),
+            FileManager.default.isReadableFile(atPath: bundled.appendingPathComponent("CONTRACT_SHA").path)
+        {
+            return bundled
         }
-        return url
-    }
+        return URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()  // QuireTestSupport
+            .deletingLastPathComponent()  // Sources
+            .appendingPathComponent("QuireAPI/Contract", isDirectory: true)
+    }()
 
     /// quire's `docs/api/fixtures/mobile-v1/`.
     public static var fixturesDirectory: URL {
