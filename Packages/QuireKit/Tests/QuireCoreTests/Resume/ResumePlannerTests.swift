@@ -39,6 +39,9 @@ struct ResumePlannerTests {
             status: 206, contentRange: "bytes 100-499/500", contentLength: 400, partBytes: 100,
             expected: .append(total: 500)),
         ResponseCase(
+            status: 206, contentRange: "bytes 100-499/*", contentLength: 400, partBytes: 100,
+            expected: .append(total: nil)),
+        ResponseCase(
             status: 206, contentRange: " bytes 100-499/* ", contentLength: 400, partBytes: 100,
             expected: .append(total: nil)),
         ResponseCase(

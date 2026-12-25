@@ -16,6 +16,7 @@ struct ContractGateTests {
         Case(apiVersion: "1.0.0", autoKind: false, changeFeed: false),
         Case(apiVersion: "1.9.0", autoKind: false, changeFeed: false),
         Case(apiVersion: "1.9.9", autoKind: false, changeFeed: false),
+        Case(apiVersion: "1.9.3", autoKind: false, changeFeed: false),
         Case(apiVersion: "1.10", autoKind: true, changeFeed: false),
         Case(apiVersion: "1.20.1", autoKind: true, changeFeed: true),
         Case(apiVersion: "0.99.0", autoKind: false, changeFeed: false, needsUpdate: true),
@@ -28,6 +29,7 @@ struct ContractGateTests {
         Case(apiVersion: "", autoKind: false, changeFeed: false),
         Case(apiVersion: "1", autoKind: false, changeFeed: false),
         Case(apiVersion: "abc", autoKind: false, changeFeed: false),
+        Case(apiVersion: "garbage", autoKind: false, changeFeed: false),
         Case(apiVersion: "1..0", autoKind: false, changeFeed: false),
     ]
 
