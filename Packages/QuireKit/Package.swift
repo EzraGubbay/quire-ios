@@ -66,6 +66,8 @@ let package = Package(
                 .product(name: "Markdown", package: "swift-markdown"),
                 .product(name: "SwiftMath", package: "SwiftMath"),
             ],
+            // Literata and its OFL licence text, registered at run time by `ReadingFont`.
+            resources: [.process("Resources")],
             swiftSettings: strict
         ),
         .target(
