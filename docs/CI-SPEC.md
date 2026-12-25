@@ -11,7 +11,7 @@ Job names are the required status-check contexts. Do not rename them.
 |---|---|---|---|---|---|
 | `ci.yml` | `detect` | ubuntu | PR into `dev-rc`/`main`, push to `dev-rc`/`main`, dispatch | Decides which jobs are live (project exists, UI tests exist). **Secret guard**: fails if a `.p12`, `.mobileprovision`, `.cer`, `AuthKey_*.p8`, `.env*`, `Signing.local.xcconfig` or `xcuserdata/` is tracked | `dev-rc`, `main` |
 | `ci.yml` | `lint` | macOS | same | `swiftlint --strict` and `swift-format lint --strict` | `dev-rc`, `main` |
-| `ci.yml` | `build` | macOS | same | Committed `Quire.xcodeproj` equals what `project.yml` generates; the packages Xcode resolves equal the pins in `Packages/QuireKit/Package.resolved` (`scripts/ci/check-pins.py`); `xcodebuild build-for-testing` for the Simulator, producing `Quire.xctestproducts` (uploaded for the test jobs) | `dev-rc`, `main` |
+| `ci.yml` | `build` | macOS | same | Committed `Quire.xcodeproj` equals what `project.yml` generates; the packages Xcode resolves equal the committed workspace pins (`scripts/ci/check-pins.py`); `xcodebuild build-for-testing` for the Simulator, producing `Quire.xctestproducts` (uploaded for the test jobs) | `dev-rc`, `main` |
 | `ci.yml` | `unit-tests` | macOS | same, after `build` | `xcodebuild test-without-building -skip-testing:QuireUITests` on the pinned Simulator (every QuireKit test target and the host-app `QuireTests`), then `swift test --package-path Packages/QuireKit` on macOS | `dev-rc`, `main` |
 | `ci.yml` | `e2e` | macOS | PR into `main`, push, dispatch; after `build` | `xcodebuild test-without-building -only-testing:QuireUITests`; on a release PR (`dev-rc` → `main`) first the **release gate** | `main` |
 | `contract-drift.yml` | `contract-drift` | ubuntu | PR, push, daily, dispatch | `sync-contract.sh` self-test; vendored files match `INDEX.json`; `CONTRACT_SHA` matches; vendored OpenAPI hashes to `generatedFrom`; quire `main`'s `INDEX.json` equals `CONTRACT_SHA`, else prints added/removed/changed files. A network failure is reported as such, never as a pass | `main` |
@@ -27,7 +27,8 @@ A job skipped by `detect` satisfies a required check.
 | Runner image | `runs-on: macos-26` in the workflows | |
 | XcodeGen | `XCODEGEN_VERSION` + `XCODEGEN_SHA256` in `ci.yml` | Checksum-verified release zip |
 | Simulator | `SIM_DEVICE_TYPE` in `ci.yml`, `scripts/simulator.sh` | Newest installed iOS runtime unless `SIM_RUNTIME` is set. Snapshot tests (iE2-S4) must pin `SIM_RUNTIME` |
-| SwiftPM dependencies | `Packages/QuireKit/Package.resolved` (copied into the workspace by `make project`) | CI fails if Xcode resolves anything else. `-onlyUsePackageVersionsFromResolvedFile` is not used because Xcode versions disagree on the file's `originHash` |
+| SwiftPM dependencies (Xcode builds) | `Quire.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`, written by the CI Xcode | CI fails if Xcode resolves anything else. To re-pin, commit the `package-resolved` artifact of a CI run. Xcode versions resolve differently and disagree on `originHash`, so a file written by a newer local Xcode is not a valid pin |
+| SwiftPM dependencies (`swift test`) | `Packages/QuireKit/Package.resolved` | Same direct versions; informational for transitive ones |
 
 ## Release gate
 

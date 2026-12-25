@@ -43,9 +43,9 @@ neither a shrunk web UI nor a port of the Android layouts — reuse the behaviou
   `Quire.entitlements`, `Assets.xcassets`. Build settings: `project.yml`; versions: `Config/Version.xcconfig`.
 - Almost all code lives in `Packages/QuireKit` (one target per module of `docs/spec/architecture.md` §2, one test
   target per module). New files go in a module's folder; no manifest edit needed.
-- Third-party dependencies are declared once in `Packages/QuireKit/Package.swift` and pinned by its
-  `Package.resolved` (copied into the workspace by `make project`). Adding or bumping one is an exclusive change: ask
-  first.
+- Third-party dependencies are declared once in `Packages/QuireKit/Package.swift`. Xcode builds are pinned by the
+  workspace `Package.resolved` written by the CI Xcode (see docs/CI-SPEC.md "Pins"); don't commit a rewrite of it by
+  a newer local Xcode. Adding or bumping a dependency is an exclusive change: ask first.
 - The vendored mobile contract is `Packages/QuireKit/Sources/QuireAPI/Contract/`. Never edit it by hand; refresh it
   with `scripts/sync-contract.sh <quire-ref>`. Tests read it through `QuireTestSupport.ContractFixtures`.
 - Dependency injection: add one protocol-typed slot per dependency to `AppEnvironment`

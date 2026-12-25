@@ -9,12 +9,7 @@ cd "$ROOT"
 command -v xcodegen >/dev/null || { echo "xcodegen not found: brew install xcodegen" >&2; exit 2; }
 xcodegen generate --spec project.yml --quiet
 
-# SwiftPM pins: once QuireKit has dependencies, its Package.resolved is the committed source of truth. Copy it into
-# the generated workspace so Xcode builds resolve exactly the same versions as `swift test`.
-resolved="Packages/QuireKit/Package.resolved"
-if [ -f "$resolved" ]; then
-  dest="Quire.xcodeproj/project.xcworkspace/xcshareddata/swiftpm"
-  mkdir -p "$dest"
-  cp "$resolved" "$dest/Package.resolved"
-fi
+# SwiftPM pins for Xcode builds live in Quire.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved,
+# written by the CI Xcode (.xcode-version) and committed. XcodeGen leaves that file alone. A newer local Xcode may
+# rewrite it while resolving; do not commit such a rewrite (CI checks the pins, see docs/CI-SPEC.md).
 echo "Generated Quire.xcodeproj"

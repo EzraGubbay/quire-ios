@@ -29,6 +29,7 @@ env:
   XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
   SIM_DEVICE_TYPE: iPhone 16
   TEST_PRODUCTS: build/Quire.xctestproducts
+  WORKSPACE_RESOLVED: Quire.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 
 jobs:
   detect:
@@ -101,9 +102,18 @@ jobs:
       - name: Resolve packages and check they equal the committed pins
         run: |
           mkdir -p build
+          cp "$WORKSPACE_RESOLVED" build/Package.resolved.committed
           xcodebuild -resolvePackageDependencies -project Quire.xcodeproj -scheme Quire \
             -clonedSourcePackagesDirPath build/SourcePackages > build/resolve.log 2>&1 || { cat build/resolve.log; exit 1; }
-          python3 scripts/ci/check-pins.py build/resolve.log
+          python3 scripts/ci/check-pins.py build/resolve.log build/Package.resolved.committed
+      - name: Upload the resolved file this Xcode wrote (commit it to re-pin)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-resolved
+          path: ${{ env.WORKSPACE_RESOLVED }}
+          retention-days: 7
+          if-no-files-found: ignore
       - name: Build for testing (Simulator, unsigned team)
         run: |
           mkdir -p build
