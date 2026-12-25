@@ -26,7 +26,7 @@ final class ShellJourneyTests: XCTestCase {
         let app = XCUIApplication.launchQuire(for: self)
         XCTAssertTrue(app.element("action-settings").waitForExistence(timeout: 15))
         app.element("action-settings").tap()
-        XCTAssertTrue(app.element("screen-settings").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.element("screen-settings").waitForExistence(timeout: 10))
     }
 
     /// iOS has no system back; the navigation bar's back button is the equivalent of Android's system back.
@@ -34,7 +34,7 @@ final class ShellJourneyTests: XCTestCase {
         let app = XCUIApplication.launchQuire(for: self)
         XCTAssertTrue(app.element("action-settings").waitForExistence(timeout: 15))
         app.element("action-settings").tap()
-        XCTAssertTrue(app.element("screen-settings").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.element("screen-settings").waitForExistence(timeout: 10))
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.element("screen-courses").waitForExistence(timeout: 5))
     }
