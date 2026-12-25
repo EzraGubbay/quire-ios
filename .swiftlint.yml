@@ -1,0 +1,64 @@
+# SwiftLint, run as `swiftlint --strict` (every warning fails). No baseline: the codebase stays at zero.
+# Formatting (indentation, wrapping, trailing commas) belongs to swift-format (.swift-format); rules that would
+# fight it are disabled here.
+included:
+  - Quire
+  - QuireTests
+  - QuireUITests
+  - Packages/QuireKit/Sources
+  - Packages/QuireKit/Tests
+  - Packages/QuireKit/Package.swift
+excluded:
+  - Packages/QuireKit/.build
+  - Packages/QuireKit/Sources/QuireAPI/Generated
+  - Packages/QuireKit/Sources/QuireAPI/Contract
+
+disabled_rules:
+  - trailing_comma # swift-format adds trailing commas to multi-line collections
+  - opening_brace # swift-format owns brace placement for wrapped conditions
+  - todo # TODOs are allowed when they name an issue (enforced by the custom rule below)
+
+opt_in_rules:
+  - closure_end_indentation
+  - contains_over_filter_count
+  - empty_count
+  - empty_string
+  - explicit_init
+  - fatal_error_message
+  - first_where
+  - force_unwrapping
+  - implicitly_unwrapped_optional
+  - last_where
+  - modifier_order
+  - redundant_nil_coalescing
+  - sorted_first_last
+  - toggle_bool
+  - unowned_variable_capture
+  - yoda_condition
+
+line_length:
+  warning: 120
+  ignores_urls: true
+  ignores_comments: false
+
+identifier_name:
+  min_length: 1
+  excluded: [id, x, y]
+
+type_body_length:
+  warning: 300
+file_length:
+  warning: 500
+
+custom_rules:
+  todo_needs_issue:
+    name: TODO names an issue
+    regex: '(TODO|FIXME)(?!\(#\d+\))'
+    match_kinds: comment
+    message: "Write TODO(#123): … so every TODO points at an issue."
+    severity: warning
+  no_print:
+    name: No print
+    regex: '^\s*print\('
+    message: "Use os.Logger (privacy: .private for request data), not print."
+    severity: warning
