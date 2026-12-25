@@ -44,7 +44,7 @@ struct ReadingFontTests {
         func scales() throws {
             let large = try height(at: .large)
             let accessibility = try height(at: .accessibility3)
-            #expect(accessibility > large * 1.5)
+            #expect(Double(accessibility) > Double(large) * 1.5)
         }
 
         @MainActor
