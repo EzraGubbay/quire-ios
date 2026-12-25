@@ -18,19 +18,23 @@ private let routes: [(route: Route, destination: FeatureDestination)] = [
     (.settings, .settings),
 ]
 
-/// Exhaustive on purpose, with no `default`: a new `Route` case does not compile until it is listed here and sampled
-/// in `routes`.
-private func caseIndex(_ route: Route) -> Int {
-    switch route {
-    case .course: 0
-    case .viewer: 1
-    case .note: 2
-    case .courseThreads: 3
-    case .conversation: 4
-    case .askAboutDocument: 5
-    case .search: 6
-    case .uploads: 7
-    case .settings: 8
+/// One key per `Route` case. Exhaustive on purpose, with no `default`: a new `Route` case does not compile until it
+/// gets its own key here, and the new key fails `samplesCoverEveryCase` until `routes` samples it.
+private enum RouteCase: CaseIterable {
+    case course, viewer, note, courseThreads, conversation, askAboutDocument, search, uploads, settings
+
+    init(_ route: Route) {
+        switch route {
+        case .course: self = .course
+        case .viewer: self = .viewer
+        case .note: self = .note
+        case .courseThreads: self = .courseThreads
+        case .conversation: self = .conversation
+        case .askAboutDocument: self = .askAboutDocument
+        case .search: self = .search
+        case .uploads: self = .uploads
+        case .settings: self = .settings
+        }
     }
 }
 
@@ -38,7 +42,7 @@ private func caseIndex(_ route: Route) -> Int {
 struct RouteTests {
     @Test("every Route case is sampled")
     func samplesCoverEveryCase() {
-        #expect(Set(routes.map { caseIndex($0.route) }) == Set(0...8))
+        #expect(Set(routes.map { RouteCase($0.route) }) == Set(RouteCase.allCases))
     }
 
     @Test("every route resolves to its feature entry", arguments: routes)
