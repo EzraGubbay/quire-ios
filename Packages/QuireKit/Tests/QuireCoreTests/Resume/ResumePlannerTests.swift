@@ -32,7 +32,8 @@ struct ResumePlannerTests {
     }
 
     static let responses: [ResponseCase] = [
-        ResponseCase(status: 200, contentRange: nil, contentLength: 500, partBytes: 100, expected: .restart(total: 500)),
+        ResponseCase(
+            status: 200, contentRange: nil, contentLength: 500, partBytes: 100, expected: .restart(total: 500)),
         ResponseCase(status: 200, contentRange: nil, contentLength: -1, partBytes: 0, expected: .restart(total: nil)),
         ResponseCase(
             status: 206, contentRange: "bytes 100-499/500", contentLength: 400, partBytes: 100,
@@ -45,7 +46,8 @@ struct ResumePlannerTests {
         ResponseCase(
             status: 206, contentRange: "bytes 0-499/500", contentLength: 500, partBytes: 0, expected: .unsatisfiable),
         ResponseCase(status: 206, contentRange: nil, contentLength: 400, partBytes: 100, expected: .unsatisfiable),
-        ResponseCase(status: 206, contentRange: "garbage", contentLength: 400, partBytes: 100, expected: .unsatisfiable),
+        ResponseCase(
+            status: 206, contentRange: "garbage", contentLength: 400, partBytes: 100, expected: .unsatisfiable),
         ResponseCase(status: 416, contentRange: nil, contentLength: -1, partBytes: 100, expected: .unsatisfiable),
         ResponseCase(status: 404, contentRange: nil, contentLength: -1, partBytes: 0, expected: .unexpected(code: 404)),
     ]
