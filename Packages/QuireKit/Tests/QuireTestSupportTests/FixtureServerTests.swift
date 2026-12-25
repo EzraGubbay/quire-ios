@@ -74,6 +74,21 @@ struct FixtureServerTests {
         }
     }
 
+    @Test(arguments: ["", "/"])
+    func emptyRoutePathMatchesOnlyTheRoot(path: String) async throws {
+        try await withServer { server in
+            server.serve("GET", path, with: .json(Data("root".utf8)))
+
+            let (root, body) = try await send(server, "GET", "/")
+            let (other, _) = try await send(server, "GET", "/api/mobile/v1/me")
+
+            #expect(root.statusCode == 200)
+            #expect(body == Data("root".utf8))
+            #expect(other.statusCode == 500)
+            #expect(server.unmatched == ["GET /api/mobile/v1/me"])
+        }
+    }
+
     @Test func queuedResponsesComeFirstInOrder() async throws {
         try await withServer { server in
             server.serve("GET", "me", with: .json(Data("after".utf8)))

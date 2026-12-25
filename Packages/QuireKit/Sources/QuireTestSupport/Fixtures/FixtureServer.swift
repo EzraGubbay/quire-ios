@@ -166,8 +166,11 @@ public final class FixtureServer: Sendable {
         RouteKey(method: method.uppercased(), segments: path.split(separator: "/"))
     }
 
+    /// An empty route path matches only `/` itself, never every path (as Android's `endsWith("/")` does).
     private static func path(_ path: String, endsWith key: RouteKey) -> Bool {
-        path.split(separator: "/").suffix(key.segments.count).elementsEqual(key.segments)
+        let segments = path.split(separator: "/")
+        guard !key.segments.isEmpty else { return segments.isEmpty }
+        return segments.suffix(key.segments.count).elementsEqual(key.segments)
     }
 
     private static func httpResponse(_ response: FixtureResponse) -> HTTPResponse {
