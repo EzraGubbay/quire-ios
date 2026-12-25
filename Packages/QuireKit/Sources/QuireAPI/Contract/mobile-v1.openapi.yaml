@@ -1,0 +1,1475 @@
+openapi: 3.1.0
+info:
+  title: Quire Mobile API
+  version: 1.11.0
+  description: |
+    HTTP contract between the Quire web app (`apps/web`) and the native mobile clients.
+
+    ## Versioning policy
+    - This document describes **v1**, served under `/api/mobile/v1`.
+    - Within v1 changes are **additive only**: new endpoints, new optional request fields and new response
+      fields. Clients must ignore unknown response fields. Existing fields are never removed, renamed,
+      retyped or made stricter.
+    - Breaking changes ship as a new base path, `/api/mobile/v2`, with v1 kept running alongside it.
+    - `GET /me` returns `apiVersion` (semver, `1.x.y`); additive releases bump the minor version.
+      Documentation-only corrections, with no wire change, bump the patch version.
+    - The full change policy is in `docs/api/CONTRACT.md`.
+
+    ## Errors
+    Every non-2xx response uses the envelope
+    `{ "error": { "code": string, "message": string, "retryable": boolean } }`; an `error` stream event carries
+    the same three fields at the top level. `retryable` is the server's judgement of whether the same request,
+    unchanged, may succeed later. Clients decide whether to offer Retry from `retryable` alone, never from `code`
+    or `kind`. `code` is one of `unauthorized`, `not_found`,
+    `invalid_request`, `rate_limited`, `ai_unavailable`, `internal`, `push_unavailable` (only `POST /push/test`
+    returns it).
+
+    Responses without a body: 204, 304, 416, every `HEAD` response, and a bare 405 for a method that a
+    known path does not support.
+
+    ## Authentication
+    A per-device bearer token minted by exchanging a short-lived single-use pairing code (`POST /auth/pair`).
+    Pairing codes are minted by the web app (session-authenticated `POST /api/mobile/pairing-codes`, outside
+    v1). Every operation except `/auth/pair` requires the bearer token and answers 401 `unauthorized`
+    otherwise, in every deployment mode.
+
+    The zod schemas in `apps/web/src/lib/mobile/schema.ts` are the code-side twin of this document; a test
+    parses every example below with them.
+servers:
+  - url: /api/mobile/v1
+security:
+  - bearerAuth: []
+tags:
+  - name: auth
+  - name: courses
+  - name: notes
+  - name: chat
+  - name: uploads
+  - name: push
+  - name: sync
+
+paths:
+  /auth/pair:
+    post:
+      summary: Exchange a pairing code for a device token
+      operationId: pairDevice
+      tags: [auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PairRequest' }
+            example: { code: AbC12345, deviceName: Pixel 9 }
+      responses:
+        '200':
+          description: Token minted. The raw token is returned exactly once.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PairResponse' }
+              example:
+                token: qd_live_3f9a8c7e6d5b4a3928171605f4e3d2c1
+                device: { id: 9e8d7c6b-5a49-4382-b1a0-0f1e2d3c4b5a, name: Pixel 9 }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /me:
+    get:
+      summary: Current principal, API version and upload limits
+      description: >-
+        `limits` reports the intake caps the server enforces (from 1.7.0). Clients should prefer these over built-in
+        constants and fall back to their own defaults when talking to an older server that omits `limits`.
+      operationId: getMe
+      tags: [auth]
+      responses:
+        '200':
+          description: The authenticated principal.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Me' }
+              example:
+                login: local
+                apiVersion: 1.2.0
+                device: { id: 9e8d7c6b-5a49-4382-b1a0-0f1e2d3c4b5a, name: Pixel 9, createdAt: '2026-11-01T08:00:00Z' }
+                limits: { uploadPdfMaxBytes: 104857600, uploadMarkdownMaxBytes: 2097152 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /auth/token:
+    delete:
+      summary: Revoke the calling token
+      operationId: revokeToken
+      tags: [auth]
+      responses:
+        '204':
+          description: Token revoked; it is rejected from now on.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /courses:
+    get:
+      summary: List courses
+      operationId: listCourses
+      tags: [courses]
+      responses:
+        '200':
+          description: Course summaries.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/CourseSummary' }
+              example:
+                - slug: signals-and-systems
+                  id: 1b4e28ba-2fa1-41d2-883f-0016d3cca427
+                  name: Signals and Systems
+                  code: '044130'
+                  semester: Winter 2026
+                  type: lecture
+                  fileCount: 12
+                  semesterKey: { year: 2026, term: winter, sortKey: 20261 }
+                - slug: embedded-systems
+                  id: 7d9f1c04-35b2-4e0a-a1c8-5e2b9a6d3f11
+                  name: Embedded Systems
+                  code: '044200'
+                  semester: 2027 A
+                  type: lecture
+                  fileCount: 7
+                  semesterKey: { year: 2027, term: a, sortKey: 20271 }
+                - slug: reading-group
+                  id: 2c8a5e19-60d4-4b7f-8e33-1f0a7b9c4d22
+                  name: Reading Group
+                  code: ''
+                  semester: ''
+                  type: lecture
+                  fileCount: 0
+                  semesterKey: null
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /courses/{course}:
+    parameters:
+      - $ref: '#/components/parameters/Course'
+    get:
+      summary: Get a course with counts
+      operationId: getCourse
+      tags: [courses]
+      responses:
+        '200':
+          description: Course detail.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseDetail' }
+              example:
+                slug: signals-and-systems
+                id: 1b4e28ba-2fa1-41d2-883f-0016d3cca427
+                name: Signals and Systems
+                code: '044130'
+                semester: Winter 2026
+                type: lecture
+                fileCount: 12
+                semesterKey: { year: 2026, term: winter, sortKey: 20261 }
+                counts:
+                  sessions: { lecture: 13, recitation: 12 }
+                  files: { lecture: 13, homework: 5 }
+                  notes: 4
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /courses/{course}/sessions:
+    parameters:
+      - $ref: '#/components/parameters/Course'
+    get:
+      summary: List lectures and recitations with their deck file ids
+      operationId: listSessions
+      tags: [courses]
+      responses:
+        '200':
+          description: Sessions.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/CourseSession' }
+              example:
+                - kind: lecture
+                  number: 3
+                  title: Lecture 3
+                  date: '2026-11-02'
+                  fileIds: [6f1c2a52-8b0e-4c6a-9d63-2a3a7c1d9e10]
+                  noteId: 0d6f6c3e-4f5a-4b0b-8f0e-9a6b1d2c3e4f
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /courses/{course}/files:
+    parameters:
+      - $ref: '#/components/parameters/Course'
+    get:
+      summary: List labelled course files
+      operationId: listFiles
+      tags: [courses]
+      responses:
+        '200':
+          description: Files.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/CourseFile' }
+              example:
+                - fileId: 6f1c2a52-8b0e-4c6a-9d63-2a3a7c1d9e10
+                  title: Lecture 3 - Convolution
+                  type: lecture
+                  session: { number: 3, title: Lecture 3 }
+                  pageCount: 42
+                  sizeBytes: 1048576
+                  hasPdf: true
+                  hasOriginal: true
+                  hasMarkdown: false
+                  updatedAt: '2026-11-02T09:30:00Z'
+                  order: 0
+                - fileId: 9a3b7e21-4c58-4d0f-b6a2-8e1d5c7f0a34
+                  title: Homework 2
+                  type: homework
+                  folder: Homework
+                  pageCount: 4
+                  sizeBytes: 204800
+                  hasPdf: true
+                  hasOriginal: false
+                  hasMarkdown: false
+                  updatedAt: '2026-11-01T09:30:00Z'
+                  order: 1
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /courses/{course}/files/{fileId}:
+    parameters:
+      - $ref: '#/components/parameters/Course'
+      - $ref: '#/components/parameters/FileId'
+    get:
+      summary: Get one course file
+      operationId: getFile
+      tags: [courses]
+      responses:
+        '200':
+          description: The file.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseFile' }
+              example:
+                fileId: 6f1c2a52-8b0e-4c6a-9d63-2a3a7c1d9e10
+                title: Homework 2
+                type: homework
+                folder: Homework
+                pageCount: 4
+                sizeBytes: 204800
+                hasPdf: true
+                hasOriginal: false
+                hasMarkdown: false
+                updatedAt: '2026-11-02T09:30:00Z'
+                order: 3
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /courses/{course}/files/{fileId}/thread:
+    parameters:
+      - $ref: '#/components/parameters/Course'
+      - $ref: '#/components/parameters/FileId'
+    post:
+      summary: Get or create a file's chat thread
+      description: |
+        Returns the chat thread the web Ask panel opens for this file: the newest thread with at least one
+        message that is scoped to the file and not to a homework question (any mode). When there is none, it
+        reuses the newest empty thread scoped to the file, otherwise it creates one. Course files only.
+
+        `201` means a thread row was inserted. `200` means a thread already existed, including a reused empty
+        one. Concurrent calls for the same file return the same thread. There is no request body.
+      operationId: getOrCreateFileThread
+      tags: [chat]
+      responses:
+        '200':
+          description: The file's existing thread.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Thread' }
+              example:
+                id: a3c5d7e9-1b2d-4f60-9a8b-7c6d5e4f3a2b
+                courseSlug: signals-and-systems
+                title: Fourier transform questions
+                documentId: 7b1e4c2a-5d3f-4a8b-9c6e-2f1d0a9b8c7e
+                createdAt: '2026-11-03T10:00:00Z'
+                updatedAt: '2026-11-03T10:12:00Z'
+        '201':
+          description: A new thread was created for the file.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Thread' }
+              example:
+                id: a3c5d7e9-1b2d-4f60-9a8b-7c6d5e4f3a2b
+                courseSlug: signals-and-systems
+                title: New chat
+                documentId: 7b1e4c2a-5d3f-4a8b-9c6e-2f1d0a9b8c7e
+                createdAt: '2026-11-03T10:00:00Z'
+                updatedAt: '2026-11-03T10:00:00Z'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /courses/{course}/files/{fileId}/content:
+    parameters:
+      - $ref: '#/components/parameters/Course'
+      - $ref: '#/components/parameters/FileId'
+    get:
+      summary: Stream a file's bytes (Range + strong ETag)
+      description: |
+        Supports `Range` (206 with `Content-Range`, 416 when unsatisfiable) and `If-None-Match` (304).
+        Responses carry `Accept-Ranges: bytes`, a strong `ETag` and a `Content-Disposition` filename.
+
+        `If-Range` is honoured only for an exact strong-ETag match. A weak (`W/`), stale or HTTP-date validator
+        makes the server ignore `Range` and send the full 200. The server sends no `Last-Modified`, so resume a
+        download with the ETag.
+
+        `If-None-Match` is evaluated first and wins over `Range`. The ETag is opaque and may differ per `format`.
+      operationId: getFileContent
+      tags: [courses]
+      parameters:
+        - name: format
+          in: query
+          required: false
+          schema: { type: string, enum: [pdf, original, markdown], default: pdf }
+        - name: Range
+          in: header
+          required: false
+          schema: { type: string }
+          example: bytes=0-99
+        - name: If-Range
+          in: header
+          required: false
+          description: Strong ETag from an earlier response. Any other validator makes the server send the full 200.
+          schema: { type: string }
+          example: '"1a2b3c-18c4f0e2a10"'
+        - name: If-None-Match
+          in: header
+          required: false
+          schema: { type: string }
+      responses:
+        '200':
+          description: Full file body.
+          headers:
+            ETag: { schema: { type: string }, description: Strong, opaque validator (may differ per `format`). }
+            Accept-Ranges: { schema: { type: string, enum: [bytes] } }
+            Content-Length: { schema: { type: integer } }
+            Cache-Control: { schema: { type: string }, example: 'private, no-cache' }
+            Content-Disposition:
+              description: |
+                RFC 6266. `filename` is an ASCII fallback in which non-ASCII characters and `\ / : * ? " < > | %`
+                become `_`. `filename*` is the exact UTF-8 name (RFC 5987); clients should prefer it.
+              schema: { type: string }
+              example: inline; filename="Lecture 3.pdf"; filename*=UTF-8''Lecture%203.pdf
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+            application/octet-stream:
+              schema: { type: string, format: binary }
+            text/markdown:
+              schema: { type: string }
+              example: '# Lecture 3\n\nConvolution ...'
+        '206':
+          description: Partial body for a satisfiable `Range`.
+          headers:
+            Content-Range: { schema: { type: string }, example: 'bytes 0-99/1048576' }
+            ETag: { schema: { type: string } }
+            Accept-Ranges: { schema: { type: string, enum: [bytes] } }
+            Content-Length: { schema: { type: integer } }
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        '304':
+          description: 'If-None-Match matched the current ETag; empty body.'
+          headers:
+            ETag: { schema: { type: string } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '416':
+          description: Range not satisfiable (including any range on an empty file); empty body.
+          headers:
+            Content-Range: { schema: { type: string }, example: 'bytes */1048576' }
+        '500': { $ref: '#/components/responses/Internal' }
+    head:
+      summary: File headers without the body
+      description: |
+        Same status codes and headers as GET for the same request headers; never a body. Use it to read the size
+        (`Content-Length`) and the `ETag` before a ranged download.
+      operationId: headFileContent
+      tags: [courses]
+      parameters:
+        - name: format
+          in: query
+          required: false
+          schema: { type: string, enum: [pdf, original, markdown], default: pdf }
+        - name: Range
+          in: header
+          required: false
+          schema: { type: string }
+          example: bytes=0-99
+        - name: If-Range
+          in: header
+          required: false
+          schema: { type: string }
+        - name: If-None-Match
+          in: header
+          required: false
+          schema: { type: string }
+      responses:
+        '200':
+          description: Headers of the full file; no body.
+          headers:
+            ETag: { schema: { type: string } }
+            Accept-Ranges: { schema: { type: string, enum: [bytes] } }
+            Content-Length: { schema: { type: integer } }
+            Cache-Control: { schema: { type: string }, example: 'private, no-cache' }
+            Content-Disposition: { schema: { type: string }, description: Same as GET. }
+        '206':
+          description: Headers of the partial response; no body.
+          headers:
+            Content-Range: { schema: { type: string } }
+            ETag: { schema: { type: string } }
+            Accept-Ranges: { schema: { type: string, enum: [bytes] } }
+            Content-Length: { schema: { type: integer } }
+        '304':
+          description: If-None-Match matched; no body.
+          headers:
+            ETag: { schema: { type: string } }
+        '401': { description: Same condition as GET; no body. }
+        '404': { description: Same condition as GET; no body. }
+        '416':
+          description: Same condition as GET; no body.
+          headers:
+            Content-Range: { schema: { type: string } }
+        '500': { description: Same condition as GET; no body. }
+
+  /courses/{course}/notes:
+    parameters:
+      - $ref: '#/components/parameters/Course'
+    get:
+      summary: List notes (read-only)
+      description: '`updatedAt` changes on every edit; refetch the note with `If-None-Match` when it moves.'
+      operationId: listNotes
+      tags: [notes]
+      responses:
+        '200':
+          description: Note metadata.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/NoteSummary' }
+              example:
+                - id: 0d6f6c3e-4f5a-4b0b-8f0e-9a6b1d2c3e4f
+                  slug: lecture-3-notes
+                  title: Lecture 3 notes
+                  session: { kind: lecture, number: 3 }
+                  updatedAt: '2026-11-02T12:00:00Z'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /courses/{course}/notes/{noteId}:
+    parameters:
+      - $ref: '#/components/parameters/Course'
+      - name: noteId
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      summary: Read a note as raw Markdown
+      description: >-
+        Answers a strong `ETag` and honours `If-None-Match` with 304 (from 1.8.0), so a note can be cached offline and
+        revalidated cheaply. The ETag is opaque and covers the whole JSON body, including `links`.
+      operationId: getNote
+      tags: [notes]
+      parameters:
+        - name: If-None-Match
+          in: header
+          required: false
+          description: ETag from an earlier response; a match answers 304 with no body. From 1.8.0.
+          schema: { type: string }
+      responses:
+        '200':
+          description: Note with Markdown body and resolved wiki-links.
+          headers:
+            ETag: { schema: { type: string }, description: Strong, opaque validator over the JSON body. From 1.8.0. }
+            Cache-Control: { schema: { type: string }, example: 'private, no-cache' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Note' }
+              example:
+                id: 0d6f6c3e-4f5a-4b0b-8f0e-9a6b1d2c3e4f
+                slug: lecture-3-notes
+                title: Lecture 3 notes
+                updatedAt: '2026-11-02T12:00:00Z'
+                markdown: "# Lecture 3\n\nConvolution \\(f * g\\) slides one signal over another.\n\n$$\\int f(\\tau) g(t-\\tau) d\\tau$$\n\nSee [[Lecture 2]], [[Problem Set 3#4]] and [[Unwritten idea]]."
+                bodyNormalized: "# Lecture 3\n\nConvolution $f * g$ slides one signal over another.\n\n$$\n\\int f(\\tau) g(t-\\tau) d\\tau\n$$\n\nSee [[Lecture 2]], [[Problem Set 3#4]] and [[Unwritten idea]]."
+                links:
+                  - { target: Lecture 2, resolvedId: 5b0c8f1e-2d3a-4e6f-9a7b-1c2d3e4f5a6b, kind: note }
+                  - { target: 'Problem Set 3#4', resolvedId: 7c1d9a2f-3e4b-4f70-8b8c-2d3e4f5a6b7c, kind: document }
+                  - { target: Unwritten idea, resolvedId: null, kind: null }
+        '304':
+          description: 'If-None-Match matched the current ETag; empty body.'
+          headers:
+            ETag: { schema: { type: string } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /changes:
+    get:
+      summary: Course change feed
+      description: |
+        A cursor feed of course-scope changes (courses, sessions, files and notes), so a client can find what
+        changed without refetching everything. Rows are hints: the client refetches the named resource. The same
+        resource may appear more than once; handling a duplicate is harmless. Research projects never appear.
+
+        Client loop: call without `since` on first sync. The answer is `reset: true` with an empty `changes` and
+        a `next` cursor; store `next` first, then do a full refresh. Afterwards call with `since` set to the
+        stored cursor, apply `changes`, store `next`, and repeat while `hasMore` is true.
+
+        `reset: true` also answers a cursor that is too old (changes are kept for 30 days), ahead of the server
+        (rewound) or from before a restore. It returns no changes: do a full refresh, then continue from `next`.
+        A malformed `since` answers 400. Treat `since` and `next` as opaque strings.
+
+        An `entity` of `course` with `op: delete` means the course is gone (or no longer a course): drop it with
+        its pins and downloads. For the other entities `delete` means that resource was removed.
+
+        Archiving a course is reported as `course` with `op: upsert`, not as a delete. After the refetch of the
+        course list, drop any local course the list no longer contains. Refetch a named resource by `courseId`; a
+        404 means it is gone, so drop it. On `reset: true`, reconcile fully: refetch the course list, then each
+        course's sessions, files and notes, and drop what is missing. A pinned file that changed is re-downloaded
+        with `If-None-Match` set to the stored ETag, so an unchanged file costs a 304.
+      operationId: getChanges
+      tags: [sync]
+      parameters:
+        - name: since
+          in: query
+          required: false
+          description: Opaque cursor from a previous `next`; omit on first sync.
+          schema: { type: string }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 1000, default: 200 }
+      responses:
+        '200':
+          description: One page of changes, oldest first.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChangesPage' }
+              examples:
+                page:
+                  summary: Two changes after the cursor
+                  value:
+                    changes:
+                      - entity: file
+                        id: 6f1c2a52-8b0e-4c6a-9d63-2a3a7c1d9e10
+                        op: upsert
+                        courseId: 3b2a1c0d-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                        courseSlug: signals-and-systems
+                        changedAt: '2026-11-03T10:00:00Z'
+                      - entity: note
+                        id: 8e7d6c5b-4a39-4281-b0a9-8f7e6d5c4b3a
+                        op: delete
+                        courseId: 3b2a1c0d-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                        courseSlug: signals-and-systems
+                        changedAt: '2026-11-03T10:02:00Z'
+                    next: '16384.42'
+                    reset: false
+                    hasMore: false
+                reset:
+                  summary: First sync, or a cursor the server cannot continue from
+                  value:
+                    changes: []
+                    next: '16384.42'
+                    reset: true
+                    hasMore: false
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /threads:
+    get:
+      summary: Recent chat threads across courses
+      description: Only threads with at least one message; an unsent (empty) thread is not listed.
+      operationId: listRecentThreads
+      tags: [chat]
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Threads, newest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Thread' }
+              example:
+                - id: a3c5d7e9-1b2d-4f60-9a8b-7c6d5e4f3a2b
+                  courseSlug: signals-and-systems
+                  title: New chat
+                  documentId: null
+                  createdAt: '2026-11-03T10:00:00Z'
+                  updatedAt: '2026-11-03T10:05:00Z'
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /courses/{course}/threads:
+    parameters:
+      - $ref: '#/components/parameters/Course'
+    get:
+      summary: List a course's chat threads
+      description: Only threads with at least one message; an unsent (empty) thread is not listed.
+      operationId: listThreads
+      tags: [chat]
+      parameters:
+        - name: documentId
+          in: query
+          required: false
+          description: Only threads scoped to this document.
+          schema: { type: string }
+      responses:
+        '200':
+          description: Threads, newest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Thread' }
+              example:
+                - id: a3c5d7e9-1b2d-4f60-9a8b-7c6d5e4f3a2b
+                  courseSlug: signals-and-systems
+                  title: New chat
+                  documentId: 6f1c2a52-8b0e-4c6a-9d63-2a3a7c1d9e10
+                  createdAt: '2026-11-03T10:00:00Z'
+                  updatedAt: '2026-11-03T10:05:00Z'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+    post:
+      summary: Create a chat thread
+      description: >-
+        Reuses the newest empty thread in the same scope (course, document, mode) when no title is given,
+        so repeated creates return the same thread. Empty threads untouched for 24 hours are pruned on server boot.
+      operationId: createThread
+      tags: [chat]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateThreadRequest' }
+            example: {}
+      responses:
+        '201':
+          description: Thread created, or the existing empty thread in the same scope.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Thread' }
+              example:
+                id: a3c5d7e9-1b2d-4f60-9a8b-7c6d5e4f3a2b
+                courseSlug: signals-and-systems
+                title: New chat
+                documentId: null
+                createdAt: '2026-11-03T10:00:00Z'
+                updatedAt: '2026-11-03T10:00:00Z'
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /courses/{course}/threads/{threadId}:
+    parameters:
+      - $ref: '#/components/parameters/Course'
+      - $ref: '#/components/parameters/ThreadId'
+    delete:
+      summary: Delete a chat thread
+      operationId: deleteThread
+      tags: [chat]
+      responses:
+        '204':
+          description: Thread deleted.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /courses/{course}/threads/{threadId}/messages:
+    parameters:
+      - $ref: '#/components/parameters/Course'
+      - $ref: '#/components/parameters/ThreadId'
+    get:
+      summary: Thread history
+      description: Citations never carry the web-only `href`.
+      operationId: listMessages
+      tags: [chat]
+      responses:
+        '200':
+          description: Messages, oldest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ChatMessage' }
+              example:
+                - id: c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e9f
+                  role: user
+                  content: What is convolution?
+                  citations: []
+                  error: null
+                  failure: null
+                  createdAt: '2026-11-03T10:01:00Z'
+                - id: 7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d
+                  role: assistant
+                  content: Convolution slides one signal over another [1].
+                  citations:
+                    - { n: 1, kind: document, id: 6f1c2a52-8b0e-4c6a-9d63-2a3a7c1d9e10, title: Lecture 3 - Convolution, pageNo: 7 }
+                  error: null
+                  failure: null
+                  createdAt: '2026-11-03T10:01:05Z'
+                - id: e3f4a5b6-2c3d-4e4f-8a5b-6c7d8e9f0a1b
+                  role: user
+                  content: Summarise the whole course
+                  citations: []
+                  error: null
+                  failure: null
+                  createdAt: '2026-11-03T10:03:00Z'
+                - id: f4a5b6c7-3d4e-4f5a-9b6c-7d8e9f0a1b2c
+                  role: assistant
+                  content: ''
+                  citations: []
+                  error: System-wide monthly AI budget reached ($25.00 of $25.00). Resets 1 Dec. Raise it in Settings.
+                  failure:
+                    code: rate_limited
+                    message: System-wide monthly AI budget reached ($25.00 of $25.00). Resets 1 Dec. Raise it in Settings.
+                    retryable: false
+                    kind: budget
+                  createdAt: '2026-11-03T10:03:01Z'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+    post:
+      summary: Ask a question; the answer streams as NDJSON
+      description: |
+        Streams one JSON event per line: `user` first, zero or more `delta`, then `done` or `error`.
+        Failures before the stream starts use the normal error envelope (e.g. 503 `ai_unavailable`).
+
+        The `error` line carries `code`, `message`, `kind` and `retryable`. The server decides `retryable` per
+        failure and stores it with the failed answer; clients offer Retry from it alone, never from `code` or
+        `kind`:
+
+        | `kind` | `code` | `retryable` | Cause |
+        |---|---|---|---|
+        | `budget` | `rate_limited` | false | The system-wide monthly AI budget (shared by all users, not a per-user quota) is used up, or the provider blocks requests for budget reasons |
+        | `rate_limit` | `rate_limited` | true | The server's AI provider is throttling requests |
+        | `quota` | `ai_unavailable` | false | The server's AI provider account is out of quota |
+        | `auth` | `ai_unavailable` | false | The server's AI provider credential is refused |
+        | `other` | `internal` | true, unless the provider answered with a 4xx status | Unexpected failure, provider outage or timeout |
+
+        **Idempotent retries (from 1.5.0).** Send `Idempotency-Key` (a UUID v4 per question is recommended) with
+        `{ "question": ... }` and re-send the identical request after a dropped connection or a failed answer
+        without asking the question twice. The key is scoped to the thread. For a key that was already used:
+
+        | The earlier turn | Answer |
+        |---|---|
+        | Completed | `200` with the stored `user` and `done` events only (no `delta`), header `Idempotent-Replayed: true`. No model call, nothing stored |
+        | Still running | `429` `rate_limited`, `retryable: true`. Send the same request again shortly |
+        | Failed, aborted or lost, and it is the thread's last question | `200` live stream that answers the same question again (the original `user` message, not a new one); the failed answer is dropped |
+        | Failed, aborted or lost, but a later question exists | `400` `invalid_request`. Ask again with a new key |
+        | Any, but this request has a different `question` | `400` `invalid_request` once the earlier turn has finished, `429` `rate_limited` while it is still running (a key names one question; uploads differ and keep the original) |
+
+        A blank `Idempotency-Key`, or one longer than 255 characters, is `400`. The header is optional: without it every
+        request is a new question, as before.
+
+        **Retry without a key.** `{ "retry": true }` asks the thread's last question again without storing a new
+        `user` message, dropping the failed answer that followed it. Use it when no key is known (a failed message
+        loaded from history). It answers `400` when the thread has no question and `429` while that question is
+        still being answered; it cannot be combined with `Idempotency-Key` (`400`).
+      operationId: postMessage
+      tags: [chat]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: >-
+            Makes the question idempotent per thread (see the description). Recommend a UUID v4 per question; any
+            string of 1 to 255 characters is accepted. Only valid with `{ question }`.
+          schema: { type: string, minLength: 1, maxLength: 255 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/PostMessageRequest'
+                - $ref: '#/components/schemas/PostMessageRetryRequest'
+            example: { question: What is convolution? }
+      responses:
+        '200':
+          description: NDJSON event stream (`ChatStreamEvent` per line).
+          headers:
+            Idempotent-Replayed:
+              description: '`true` on a replay of a completed turn (a stored answer, no model call); absent otherwise.'
+              schema: { type: string }
+          content:
+            application/x-ndjson:
+              schema: { type: string }
+              examples:
+                normal:
+                  summary: Answer streams to completion
+                  value: |
+                        {"type":"user","message":{"id":"c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e9f","role":"user","content":"What is convolution?","citations":[],"error":null,"failure":null,"createdAt":"2026-11-03T10:01:00Z"}}
+                        {"type":"delta","text":"Convolution slides "}
+                        {"type":"delta","text":"one signal over another [1]."}
+                        {"type":"done","message":{"id":"7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d","role":"assistant","content":"Convolution slides one signal over another [1].","citations":[{"n":1,"kind":"document","id":"6f1c2a52-8b0e-4c6a-9d63-2a3a7c1d9e10","title":"Lecture 3 - Convolution","pageNo":7}],"error":null,"failure":null,"createdAt":"2026-11-03T10:01:05Z"}}
+                replay:
+                  summary: Replay of a completed turn (same Idempotency-Key); stored user and answer, no deltas
+                  value: |
+                        {"type":"user","message":{"id":"c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e9f","role":"user","content":"What is convolution?","citations":[],"error":null,"failure":null,"createdAt":"2026-11-03T10:01:00Z"}}
+                        {"type":"done","message":{"id":"7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d","role":"assistant","content":"Convolution slides one signal over another [1].","citations":[{"n":1,"kind":"document","id":"6f1c2a52-8b0e-4c6a-9d63-2a3a7c1d9e10","title":"Lecture 3 - Convolution","pageNo":7}],"error":null,"failure":null,"createdAt":"2026-11-03T10:01:05Z"}}
+                error-mid-stream:
+                  summary: Provider fails after the stream started (HTTP status stays 200)
+                  value: |
+                        {"type":"user","message":{"id":"c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e9f","role":"user","content":"What is convolution?","citations":[],"error":null,"failure":null,"createdAt":"2026-11-03T10:01:00Z"}}
+                        {"type":"delta","text":"Convolution slides "}
+                        {"type":"error","code":"ai_unavailable","message":"The AI service is currently unavailable","kind":"quota","retryable":false}
+                error-budget:
+                  summary: AI budget exhausted after the user message was saved (terminal, not retryable)
+                  value: |
+                        {"type":"user","message":{"id":"c1d2e3f4-0a1b-4c2d-8e3f-4a5b6c7d8e9f","role":"user","content":"Summarise the whole course","citations":[],"error":null,"failure":null,"createdAt":"2026-11-03T10:01:00Z"}}
+                        {"type":"error","code":"rate_limited","message":"System-wide monthly AI budget reached ($25.00 of $25.00). Resets 1 Dec. Raise it in Settings.","kind":"budget","retryable":false}
+                markdown:
+                  summary: Answer with Markdown and a LaTeX block, streamed in two deltas
+                  value: |
+                        {"type":"user","message":{"id":"d2e3f4a5-1b2c-4d3e-9f4a-5b6c7d8e9f0a","role":"user","content":"Explain convolution with the formula","citations":[],"error":null,"failure":null,"createdAt":"2026-11-03T10:02:00Z"}}
+                        {"type":"delta","text":"## Convolution\n\nConvolution is defined as "}
+                        {"type":"delta","text":"$$ (f * g)(t) = \\int_{-\\infty}^{\\infty} f(\\tau)\\, g(t - \\tau)\\, d\\tau $$\n\n- It is commutative\n- See `conv()` [1]."}
+                        {"type":"done","message":{"id":"8b9c0d1e-2f3a-4b4c-9d5e-6f7a8b9c0d1e","role":"assistant","content":"## Convolution\n\nConvolution is defined as $$ (f * g)(t) = \\int_{-\\infty}^{\\infty} f(\\tau)\\, g(t - \\tau)\\, d\\tau $$\n\n- It is commutative\n- See `conv()` [1].","citations":[{"n":1,"kind":"document","id":"6f1c2a52-8b0e-4c6a-9d63-2a3a7c1d9e10","title":"Lecture 3 - Convolution","pageNo":7}],"error":null,"failure":null,"createdAt":"2026-11-03T10:02:05Z"}}
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/AiUnavailable' }
+
+  /courses/{course}/uploads:
+    parameters:
+      - $ref: '#/components/parameters/Course'
+    post:
+      summary: Upload a PDF or Markdown file for background processing (idempotent)
+      operationId: createUpload
+      tags: [uploads]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string }
+        - name: kind
+          in: query
+          required: false
+          description: >-
+            What the upload becomes. `document` (default) adds a course file (PDF or Markdown document);
+            `note` creates a note and accepts Markdown only. Uploads land in the course root.
+          schema: { type: string, enum: [document, note], default: document }
+        - name: autoKind
+          in: query
+          required: false
+          description: >-
+            `true` lets the server pick the kind from the body type: Markdown becomes a `note`, a PDF becomes a
+            `document`; the job's `kind` reports the pick. Do not combine it with `kind` (`400`). Any value other than
+            `true` or `false` is a `400`; `false` is the same as leaving it out. From 1.10.0; clients that need it
+            check `apiVersion`.
+          schema: { type: boolean, default: false }
+        - name: name
+          in: query
+          required: false
+          description: Original file name (percent-encoded UTF-8). Used for the title; defaults to `mobile-upload.pdf` / `mobile-upload.md`.
+          schema: { type: string }
+      requestBody:
+        required: true
+        description: The raw file. PDF up to 100 MB; Markdown up to 2 MB of UTF-8 text.
+        content:
+          application/pdf:
+            schema: { type: string, format: binary }
+          text/markdown:
+            schema: { type: string, format: binary }
+          text/x-markdown:
+            schema: { type: string, format: binary }
+      responses:
+        '202':
+          description: Accepted; poll `GET /uploads/{uploadId}`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UploadJob' }
+              examples:
+                document:
+                  summary: PDF or Markdown document
+                  value: { uploadId: 5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a, status: queued, kind: document }
+                note:
+                  summary: Markdown note (`?kind=note`)
+                  value: { uploadId: 7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d, status: queued, kind: note }
+                auto:
+                  summary: Markdown with `?autoKind=true`
+                  value: { uploadId: 92db41ef-0c6c-4854-9651-1dc567a1fe63, status: queued, kind: note }
+        '400':
+          description: >-
+            Missing/blank `Idempotency-Key`, a Content-Type other than `application/pdf` or `text/markdown`,
+            an unknown `kind`, a PDF with `kind=note`, `autoKind=true` together with `kind`, an `autoKind` other than `true` or
+            `false`, an empty body, or Markdown that is not valid UTF-8.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+              example: { error: { code: invalid_request, message: Idempotency-Key header is required, retryable: false } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413':
+          description: Body larger than 100 MB (PDF) or 2 MB (Markdown).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+              example: { error: { code: invalid_request, message: Upload is larger than 100 MB, retryable: false } }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /uploads/{uploadId}:
+    parameters:
+      - name: uploadId
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      summary: Poll an upload job
+      operationId: getUpload
+      tags: [uploads]
+      responses:
+        '200':
+          description: Job state.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UploadJob' }
+              examples:
+                done:
+                  summary: Document ready
+                  value:
+                    uploadId: 5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a
+                    status: done
+                    kind: document
+                    fileId: 6f1c2a52-8b0e-4c6a-9d63-2a3a7c1d9e10
+                note:
+                  summary: Note ready
+                  value:
+                    uploadId: 7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d
+                    status: done
+                    kind: note
+                    noteId: 3c9d8e7f-6a5b-4c3d-9e2f-1a0b9c8d7e6f
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /push/registration:
+    put:
+      summary: Create or refresh this device's push registration (idempotent)
+      description: |
+        One registration per paired device, keyed by the calling device token (never a client-supplied id). The
+        same body always yields the same state. If the FCM token is registered under another device (re-pairing
+        on the same phone), it moves to the caller. Registrations are stored even when `pushEnabled` is false, so
+        pushes start as soon as the server's credential appears.
+      operationId: putPushRegistration
+      tags: [push]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PushRegistrationRequest' }
+            example:
+              fcmToken: '<fcm registration token>'
+              platform: android
+              appVersion: 1.1.0
+              categories: [files, deadlines, notes]
+      responses:
+        '200':
+          description: The device's registration. Never carries the FCM token.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PutPushRegistrationResponse' }
+              example:
+                registration:
+                  deviceId: 9e8d7c6b-5a49-4382-b1a0-0f1e2d3c4b5a
+                  platform: android
+                  appVersion: 1.1.0
+                  categories: [files, deadlines, notes]
+                  createdAt: '2026-11-24T09:00:00.000Z'
+                  updatedAt: '2026-11-24T09:00:00.000Z'
+                pushEnabled: true
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/Internal' }
+    get:
+      summary: This device's push registration
+      operationId: getPushRegistration
+      tags: [push]
+      responses:
+        '200':
+          description: The registration, or null when this device has none.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PushRegistrationState' }
+              example:
+                registration:
+                  deviceId: 9e8d7c6b-5a49-4382-b1a0-0f1e2d3c4b5a
+                  platform: android
+                  appVersion: 1.1.0
+                  categories: [files, deadlines, notes]
+                  createdAt: '2026-11-24T09:00:00.000Z'
+                  updatedAt: '2026-11-24T09:00:00.000Z'
+                pushEnabled: true
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/Internal' }
+    delete:
+      summary: Delete this device's push registration
+      operationId: deletePushRegistration
+      tags: [push]
+      responses:
+        '204':
+          description: Deleted, or there was nothing to delete.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /push/test:
+    post:
+      summary: Send a test notification to this device, synchronously
+      description: |
+        Sends `push.test` to the calling device within the request (no body), bypassing categories and
+        coalescing, and reports FCM's answer as `outcome`. At most one request per 30 s per device. Returns 400
+        `invalid_request` when the device has no registration and 503 `push_unavailable` when push is disabled.
+      operationId: sendTestPush
+      tags: [push]
+      responses:
+        '200':
+          description: FCM's answer. Nothing is queued for a later retry.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TestPushResult' }
+              example: { eventId: 7a1c2f0e-5b7d-4c2a-9a51-0f3e6d1b2c44, outcome: sent }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503': { $ref: '#/components/responses/PushUnavailable' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Per-device token from `POST /auth/pair`.
+
+  parameters:
+    Course:
+      name: course
+      in: path
+      required: true
+      description: Course slug or UUID.
+      schema: { type: string }
+    FileId:
+      name: fileId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ThreadId:
+      name: threadId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  responses:
+    Unauthorized:
+      description: Missing, malformed, unknown or revoked bearer token.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+          example: { error: { code: unauthorized, message: Missing or invalid bearer token, retryable: false } }
+    NotFound:
+      description: The resource does not exist.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+          example: { error: { code: not_found, message: No course found for "no-such-course", retryable: false } }
+    InvalidRequest:
+      description: Malformed body, parameter or pairing code.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+          example: { error: { code: invalid_request, message: 'code: Invalid pairing code', retryable: false } }
+    RateLimited:
+      description: Too many requests.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+          example: { error: { code: rate_limited, message: Too many requests; retry later, retryable: true } }
+    AiUnavailable:
+      description: AI is not configured, or the server's AI provider account refuses requests (quota, auth). Not retryable as is.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+          example: { error: { code: ai_unavailable, message: The AI service is currently unavailable, retryable: false } }
+    Internal:
+      description: Unexpected server error.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+          example: { error: { code: internal, message: Internal server error, retryable: true } }
+    PushUnavailable:
+      description: Push is not set up on this server (no or invalid FCM credential). Only `POST /push/test` returns it.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+          example: { error: { code: push_unavailable, message: Push notifications are not set up on this server, retryable: false } }
+
+  schemas:
+    ErrorCode:
+      type: string
+      enum: [unauthorized, not_found, invalid_request, rate_limited, ai_unavailable, internal, push_unavailable]
+    ErrorBody:
+      type: object
+      required: [code, message, retryable]
+      properties:
+        code: { $ref: '#/components/schemas/ErrorCode' }
+        message: { type: string }
+        retryable:
+          type: boolean
+          description: Whether the same request, unchanged, may succeed later. Decide on Retry from this, never from `code`.
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error: { $ref: '#/components/schemas/ErrorBody' }
+    Device:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        createdAt: { type: string, format: date-time }
+    PairRequest:
+      type: object
+      required: [code, deviceName]
+      properties:
+        code: { type: string, pattern: '^[0-9A-Za-z]{8}$' }
+        deviceName: { type: string, minLength: 1, maxLength: 100 }
+    PairResponse:
+      type: object
+      required: [token, device]
+      properties:
+        token: { type: string }
+        device: { $ref: '#/components/schemas/Device' }
+    Me:
+      type: object
+      required: [login, apiVersion, device, limits]
+      properties:
+        login: { type: string }
+        apiVersion: { type: string, pattern: '^1\.\d+\.\d+$' }
+        device: { $ref: '#/components/schemas/Device' }
+        limits: { $ref: '#/components/schemas/Limits' }
+    Limits:
+      type: object
+      description: Intake size caps the server enforces. From 1.7.0.
+      required: [uploadPdfMaxBytes, uploadMarkdownMaxBytes]
+      properties:
+        uploadPdfMaxBytes:
+          type: integer
+          minimum: 1
+          description: >-
+            Largest accepted body in bytes for `POST /courses/{course}/uploads` with `Content-Type: application/pdf`;
+            larger answers 413 `invalid_request`. From 1.7.0.
+        uploadMarkdownMaxBytes:
+          type: integer
+          minimum: 1
+          description: >-
+            Largest accepted body in bytes for `POST /courses/{course}/uploads` with `Content-Type: text/markdown`;
+            larger answers 413 `invalid_request`. From 1.7.0.
+    CourseSummary:
+      type: object
+      required: [slug, id, name, code, semester, type, fileCount, semesterKey]
+      properties:
+        slug: { type: string }
+        id: { type: string }
+        name: { type: string }
+        code: { type: string }
+        semester: { type: string }
+        type: { type: string }
+        fileCount: { type: integer, minimum: 0 }
+        semesterKey:
+          description: Null when `semester` has no recognised term and year. From 1.6.0.
+          oneOf:
+            - $ref: '#/components/schemas/SemesterKey'
+            - type: 'null'
+    SemesterKey:
+      type: object
+      description: The course's `semester` label, parsed by the server. From 1.6.0.
+      required: [year, term, sortKey]
+      properties:
+        year: { type: integer }
+        term:
+          type: string
+          description: Open string set; clients tolerate unknown values. Today `a`, `b`, `winter`, `spring`, `summer`, `fall`.
+        sortKey:
+          type: integer
+          description: Higher is more recent. Compare only; do not derive the year or term from it.
+    CourseDetail:
+      allOf:
+        - $ref: '#/components/schemas/CourseSummary'
+        - type: object
+          required: [counts]
+          properties:
+            counts:
+              type: object
+              required: [sessions, files, notes]
+              properties:
+                sessions: { type: object, additionalProperties: { type: integer, minimum: 0 } }
+                files: { type: object, additionalProperties: { type: integer, minimum: 0 } }
+                notes: { type: integer, minimum: 0 }
+    CourseSession:
+      type: object
+      required: [kind, number, title, date, fileIds, noteId]
+      properties:
+        kind: { type: string, enum: [lecture, recitation] }
+        number: { type: integer }
+        title: { type: string }
+        date: { type: [string, 'null'] }
+        fileIds: { type: array, items: { type: string } }
+        noteId: { type: [string, 'null'] }
+    CourseFile:
+      type: object
+      required: [fileId, title, type, pageCount, sizeBytes, hasPdf, hasOriginal, hasMarkdown, updatedAt, order]
+      properties:
+        fileId: { type: string }
+        title: { type: string }
+        type: { type: string, enum: [lecture, recitation, homework, exam, book, paper, other] }
+        session:
+          type: object
+          required: [number, title]
+          properties:
+            number: { type: integer }
+            title: { type: string }
+        folder: { type: string }
+        pageCount: { type: [integer, 'null'] }
+        sizeBytes: { type: [integer, 'null'] }
+        hasPdf: { type: boolean }
+        hasOriginal: { type: boolean }
+        hasMarkdown: { type: boolean }
+        updatedAt: { type: string, format: date-time }
+        order:
+          type: integer
+          minimum: 0
+          description: Position in the web file list, 0 first (most recently updated first). Sort by it ascending. From 1.6.0.
+    NoteSummary:
+      type: object
+      required: [id, slug, title, updatedAt]
+      properties:
+        id: { type: string }
+        slug: { type: string }
+        title: { type: string }
+        folder: { type: string }
+        session:
+          type: object
+          required: [kind, number]
+          properties:
+            kind: { type: string, enum: [lecture, recitation] }
+            number: { type: integer }
+        updatedAt: { type: string, format: date-time }
+    Note:
+      allOf:
+        - $ref: '#/components/schemas/NoteSummary'
+        - type: object
+          required: [markdown, links, bodyNormalized]
+          properties:
+            markdown: { type: string }
+            bodyNormalized:
+              type: string
+              description: >-
+                `markdown` with math delimiters normalized exactly as the web app does before rendering: `\(...\)`
+                becomes `$...$`, `\[...\]` becomes `$$...$$`, and a single-line `$$...$$` is lifted onto its own
+                lines as display math (not on list or quote lines). Code spans and fenced code are untouched. Render
+                this; keep `markdown` for editing and export. Wiki-links are unchanged, so `links[].target` matches in
+                both. From 1.9.0.
+            links:
+              description: One entry per distinct `[[target]]` in `markdown`, in order of first appearance. From 1.8.0.
+              type: array
+              items: { $ref: '#/components/schemas/NoteLink' }
+    NoteLink:
+      type: object
+      description: A wiki-link in a note, resolved with the same rules as the web app. From 1.8.0.
+      required: [target, resolvedId, kind]
+      properties:
+        target:
+          type: string
+          description: The raw wiki name as written between the brackets, label dropped, anchor kept (`Lecture 2#14`).
+        resolvedId:
+          description: Id of the note or file the link opens (a document id is a file id); null when unresolved.
+          type: [string, 'null']
+        kind:
+          description: Open string set; clients ignore kinds they cannot open. Today `note`, `document`, `source`. Null when unresolved.
+          type: [string, 'null']
+    Change:
+      type: object
+      required: [entity, id, op, courseId, courseSlug, changedAt]
+      properties:
+        entity:
+          type: string
+          description: Open set; clients ignore entities they do not know. Today `course`, `session`, `file`, `note`.
+        id: { type: string, description: Id of the changed resource (a course id for `course`). }
+        op:
+          type: string
+          enum: [upsert, delete]
+        courseId: { type: string }
+        courseSlug:
+          type: string
+          description: The course slug when the change was made; a deleted course still has one.
+        changedAt: { type: string, format: date-time }
+    ChangesPage:
+      type: object
+      required: [changes, next, reset, hasMore]
+      properties:
+        changes:
+          type: array
+          items: { $ref: '#/components/schemas/Change' }
+        next: { type: string, description: Opaque cursor to pass as `since` next time. }
+        reset: { type: boolean, description: When true, do a full refresh, then continue from `next`. }
+        hasMore: { type: boolean, description: More changes are waiting; call again with `next` right away. }
+    Thread:
+      type: object
+      required: [id, courseSlug, title, documentId, createdAt, updatedAt]
+      properties:
+        id: { type: string }
+        courseSlug: { type: string }
+        title: { type: string }
+        documentId: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CreateThreadRequest:
+      type: object
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        documentId: { type: string }
+    Citation:
+      type: object
+      additionalProperties: false
+      required: [n, kind, id, title]
+      properties:
+        n: { type: integer, minimum: 1 }
+        kind: { type: string }
+        id: { type: string }
+        title: { type: string }
+        pageNo: { type: integer }
+    MessageFailure:
+      description: |
+        Why an assistant message failed: the `error` event that ended the turn, minus `type`. `kind` is an open set
+        and is absent on messages that failed before the server recorded it (those report `internal` and
+        `retryable: true`). `budget` means the system-wide monthly AI budget, shared by all users.
+      allOf:
+        - $ref: '#/components/schemas/ErrorBody'
+        - type: object
+          properties:
+            kind: { type: string }
+    ChatMessage:
+      type: object
+      required: [id, role, content, citations, error, failure, createdAt]
+      properties:
+        id: { type: string }
+        role: { type: string, enum: [user, assistant] }
+        content: { type: string }
+        citations: { type: array, items: { $ref: '#/components/schemas/Citation' } }
+        error: { type: [string, 'null'] }
+        failure:
+          description: Non-null exactly when `error` is.
+          oneOf:
+            - $ref: '#/components/schemas/MessageFailure'
+            - type: 'null'
+        createdAt: { type: string, format: date-time }
+    PostMessageRequest:
+      type: object
+      required: [question]
+      properties:
+        question: { type: string, minLength: 1, maxLength: 8000 }
+    PostMessageRetryRequest:
+      type: object
+      description: Ask the thread's last question again without storing a new user message (from the failed answer on).
+      required: [retry]
+      properties:
+        retry: { type: boolean, const: true }
+    UploadJob:
+      type: object
+      required: [uploadId, status]
+      properties:
+        uploadId: { type: string }
+        status: { type: string, enum: [queued, processing, done, failed] }
+        kind: { type: string, enum: [document, note], description: What the upload became (always set by 1.2.0 servers). }
+        fileId: { type: string, description: Set when a document (PDF or Markdown) job is done. }
+        noteId: { type: string, description: Set when a note job is done. }
+        error: { type: string }
+    PushCategory:
+      type: string
+      enum: [files, deadlines, notes]
+    PushRegistrationRequest:
+      type: object
+      required: [fcmToken, platform, categories]
+      properties:
+        fcmToken: { type: string, minLength: 1, maxLength: 1024, description: Never echoed or logged. }
+        platform: { type: string, enum: [android] }
+        appVersion: { type: string, maxLength: 32 }
+        categories:
+          type: array
+          maxItems: 32
+          description: Unknown values are ignored and left out of the response; duplicates collapse.
+          items: { type: string, maxLength: 64 }
+    PushRegistration:
+      type: object
+      additionalProperties: false
+      required: [deviceId, platform, appVersion, categories, createdAt, updatedAt]
+      properties:
+        deviceId: { type: string, description: The calling device (`mobile_tokens.id`). }
+        platform: { type: string, enum: [android] }
+        appVersion: { type: [string, 'null'] }
+        categories: { type: array, items: { $ref: '#/components/schemas/PushCategory' } }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    PutPushRegistrationResponse:
+      type: object
+      required: [registration, pushEnabled]
+      properties:
+        registration: { $ref: '#/components/schemas/PushRegistration' }
+        pushEnabled: { type: boolean, description: Whether this server can send at all (FCM credential present and valid). }
+    PushRegistrationState:
+      type: object
+      required: [registration, pushEnabled]
+      properties:
+        registration:
+          oneOf:
+            - $ref: '#/components/schemas/PushRegistration'
+            - type: 'null'
+        pushEnabled: { type: boolean }
+    TestPushResult:
+      type: object
+      required: [eventId, outcome]
+      properties:
+        eventId: { type: string, format: uuid }
+        outcome:
+          type: string
+          enum: [sent, unregistered, retryable, failed]
+          description: |
+            `sent`: FCM accepted the message. `unregistered`: FCM answered UNREGISTERED and the registration has
+            already been deleted; register again. `retryable` / `failed`: FCM failed; nothing is queued.
