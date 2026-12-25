@@ -13,7 +13,7 @@ finds UI by `accessibilityIdentifier` only, using Android's kebab-case tags unch
 | `action-settings` | Toolbar action that pushes Settings | scaffold |
 | `screen-settings` | Root of Settings | scaffold |
 | `setting-version` | Version row in Settings | scaffold |
-| `screen-placeholder` | Pushed destination whose feature has not landed | scaffold |
+| `placeholder-<feature>` | Content of a feature that has not landed (`placeholder-courses`, `placeholder-chat`, …) | iE2-S7 |
 | `setting-theme-system`, `setting-theme-light`, `setting-theme-dark` | Appearance options | iE2-S5 |
 | `course-row-{n}` | Course rows, for the scroll-state case | iE4-S2 |
 
