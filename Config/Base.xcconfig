@@ -9,4 +9,9 @@ CODE_SIGN_STYLE = Manual
 CODE_SIGN_IDENTITY = -
 DEVELOPMENT_TEAM =
 
+// Quire/Info.plist is run through the preprocessor so its `#if DEBUG` block (local networking for UI tests) exists
+// only in Debug builds. -traditional keeps `//` in URLs from being read as a comment.
+INFOPLIST_PREPROCESS = YES
+INFOPLIST_OTHER_PREPROCESSOR_FLAGS = -traditional
+
 #include? "Signing.local.xcconfig"
