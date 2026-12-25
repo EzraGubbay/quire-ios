@@ -1,16 +1,15 @@
 import SwiftUI
 
 /// Type ramp. Every style is built on a system text style, so it scales with Dynamic Type up to the largest
-/// accessibility size. Titles and reading text use the serif design (the web app's book feel); chrome stays in the
-/// default design. Literata (the web and Android reading face) can replace `.serif` later through `relativeTo:`
-/// without changing call sites.
+/// accessibility size. Reading text uses Literata (the web and Android reading face), titles the system serif design
+/// (the web app's book feel); chrome stays in the default design.
 public enum QuireFont {
     public static let largeTitle = Font.system(.largeTitle, design: .serif, weight: .semibold)
     public static let title = Font.system(.title2, design: .serif, weight: .semibold)
     public static let headline = Font.system(.headline)
     public static let body = Font.system(.body)
     /// Long-form reading: notes and AI answers.
-    public static let reading = Font.system(.body, design: .serif)
+    public static let reading = ReadingFont.body(isAvailable: ReadingFont.isAvailable)
     public static let callout = Font.system(.callout)
     public static let footnote = Font.system(.footnote)
     public static let caption = Font.system(.caption)
