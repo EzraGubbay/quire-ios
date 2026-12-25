@@ -7,10 +7,11 @@ public struct MarkerMatch: Sendable, Equatable {
 /// Pure `[n]` marker parsing and citation mapping for assistant answers. Mirrors Android's `CitationParser`.
 public enum CitationParser {
     /// Every `[n]` in `text` in order, repeats included. Code is not excluded here: the renderer skips the markers
-    /// whose range overlaps code, math or a link.
-    public static func markerMatches(in text: some StringProtocol) -> [MarkerMatch] {
+    /// whose range overlaps code, math or a link. Ranges index `text` itself, also when it is a slice.
+    public static func markerMatches<Text: StringProtocol>(in text: Text) -> [MarkerMatch]
+    where Text.SubSequence == Substring {
         let marker = /\[([0-9]{1,3})\]/.matchingSemantics(.unicodeScalar)
-        return String(text).matches(of: marker).compactMap { match in
+        return text.matches(of: marker).compactMap { match in
             Int(match.output.1).map { MarkerMatch(n: $0, range: match.range) }
         }
     }

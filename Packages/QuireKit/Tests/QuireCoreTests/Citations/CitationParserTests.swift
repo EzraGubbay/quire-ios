@@ -100,6 +100,12 @@ struct CitationParserTests {
         #expect(ranges("x [1]") == [Found(n: 1, range: 2..<5)])
     }
 
+    /// A slice keeps its base string's indices: the ranges must index the slice, not a copy of it.
+    @Test func rangesIndexASliceItself() {
+        let slice = "שלום [1] then [2]".dropFirst(9)
+        #expect(CitationParser.markerMatches(in: slice).map { String(slice[$0.range]) } == ["[2]"])
+    }
+
     @Test func rangesAreCorrectAfterHebrewAndEmoji() {
         #expect(ranges("שלום 👍 [1]") == [Found(n: 1, range: 8..<11)])
     }
