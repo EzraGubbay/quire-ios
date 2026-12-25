@@ -28,18 +28,47 @@ neither a shrunk web UI nor a port of the Android layouts — reuse the behaviou
 
 - **Native only: Swift + SwiftUI.** No React Native, Flutter, KMP, or web wrappers.
 - Platform frameworks first: URLSession (incl. background sessions), PDFKit, Keychain, BGTaskScheduler.
-- Persistence choice (SwiftData vs GRDB), deployment target and bundle id are decided in QMOB-iE0.
+- iOS 18 minimum, Swift 6 language mode with complete strict concurrency, warnings as errors. GRDB for persistence.
+  Bundle id `com.ezragubbay.quire`, App Group `group.com.ezragubbay.quire`, Keychain group
+  `$(AppIdentifierPrefix)com.ezragubbay.quire` (constants in `QuireCore/AppIdentifiers.swift`).
+
+## Project layout
+
+- `project.yml` (XcodeGen) defines `Quire.xcodeproj`. The generated project **is committed**; CI fails if it differs
+  from what `project.yml` generates. After editing `project.yml`, run `make project` and commit both.
+- Targets use **synchronized folders**: adding, moving or deleting a file under `Quire/`, `QuireTests/` or
+  `QuireUITests/` never touches `project.pbxproj`. Only new targets or build settings do (edit `project.yml`).
+- `Quire/` is the thin app target: `QuireApp.swift` (entry point), `CompositionRoot.swift` (builds the live
+  `AppEnvironment`), `Info.plist` (the **only** place for Info.plist keys; no `INFOPLIST_KEY_*` settings),
+  `Quire.entitlements`, `Assets.xcassets`. Build settings: `project.yml`; versions: `Config/Version.xcconfig`.
+- Almost all code lives in `Packages/QuireKit` (one target per module of `docs/spec/architecture.md` §2, one test
+  target per module). New files go in a module's folder; no manifest edit needed.
+- Third-party dependencies are declared once in `Packages/QuireKit/Package.swift`. Xcode builds are pinned by the
+  workspace `Package.resolved` written by the CI Xcode (see docs/CI-SPEC.md "Pins"); don't commit a rewrite of it by
+  a newer local Xcode. Adding or bumping a dependency is an exclusive change: ask first.
+- The vendored mobile contract is `Packages/QuireKit/Sources/QuireAPI/Contract/`. Never edit it by hand; refresh it
+  with `scripts/sync-contract.sh <quire-ref>`. Tests read it through `QuireTestSupport.ContractFixtures`.
+- Dependency injection: add one protocol-typed slot per dependency to `AppEnvironment`
+  (`QuireFeatures/Environment/`), a fake in `AppEnvironment.preview`, and one line in `Quire/CompositionRoot.swift`.
+- Navigation: every destination is a case of `Route` (`QuireFeatures/Shell/Route.swift`), mapped in `ShellView`'s
+  `RouteDestination`. Feature screens are reached through `Router`, never by constructing another feature's view.
+- Accessibility identifiers reuse Android's kebab-case test tags unchanged (`docs/e2e/`). Tests find UI by
+  identifier, never by display text.
 
 ## Commands
 
-No Xcode project exists yet (created by QMOB-iE0). **Intended** commands, to be confirmed and corrected by that epic:
+CI runs the same commands; the full contract is [docs/CI-SPEC.md](docs/CI-SPEC.md). Needs Xcode (version in
+`.xcode-version`), `brew install xcodegen swiftlint`.
 
-- Build: `xcodebuild build -scheme Quire -destination 'platform=iOS Simulator,name=iPhone 16'`
-- Lint: `swiftlint --strict`
-- Unit tests: `xcodebuild test -scheme Quire -only-testing:QuireTests -destination 'platform=iOS Simulator,name=iPhone 16'`
-- UI / e2e tests: `xcodebuild test -scheme Quire -only-testing:QuireUITests -destination 'platform=iOS Simulator,name=iPhone 16'`
-
-CI for iOS is specified first in QMOB-iE0 (`docs/CI-SPEC.md`, macOS runners), then implemented — same order as Android.
+- Regenerate the project: `make project`
+- Build (Simulator, no signing team): `make build`
+- All tests (package + host-app + UI) on the Simulator: `make test`
+- Unit tests only (package + host-app): `make unit-test`
+- UI / e2e journeys only: `make ui-test`
+- QuireKit tests on macOS, fast: `make package-test` (`swift test --package-path Packages/QuireKit`)
+- Lint: `make lint` (`swiftlint --strict` + `swift-format lint --strict`); auto-format: `make format`
+- `make` creates a Simulator named "Quire Test iPhone" on first use (`scripts/simulator.sh`); `make sim-delete`
+  removes it. Build output goes to `.build/DerivedData` (git-ignored); delete it when done.
 
 ## Branches and merging — hard rules
 

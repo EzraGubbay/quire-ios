@@ -1,0 +1,118 @@
+# Release: tag vX.Y.Z[-rcN] on main → checks → unit tests → archive → upload to TestFlight → GitHub Release with
+# dSYMs (spec: docs/spec/testing-and-release.md §6, docs/CI-SPEC.md).
+#
+# Signing uses the App Store Connect API key route (cloud-managed signing, -allowProvisioningUpdates). Until the
+# owner adds the secrets below (human-only, iE9-S1), the job runs the version check, then SKIPS the signed steps
+# with a notice and stays green. Secrets (names only): ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8_BASE64, APPLE_TEAM_ID.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to release (e.g. v0.1.0)
+        required: true
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  release:
+    name: release
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      SIM_DEVICE_TYPE: iPhone 16
+      SIM_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-26-5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0
+      - name: Script self-tests
+        run: bash scripts/check-version-test.sh
+      - name: Tag equals MARKETING_VERSION and is on main
+        run: scripts/check-version.sh "$TAG"
+      # The release gate of docs/CI-SPEC.md, enforced at tag time too: while feature PRs target main directly (no dev-rc
+      # yet), the PR-level gate never runs.
+      - name: Release gate (no skipped journey cases)
+        run: |
+          if grep -rn 'XCTSkip("QMOB' QuireUITests/; then
+            echo "::error::Skipped journey cases remain; a release tag needs every journey green."; exit 1
+          fi
+      - name: Signing secrets present?
+        id: gate
+        run: |
+          missing=()
+          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8_BASE64 APPLE_TEAM_ID; do
+            [ -n "${!name}" ] || missing+=("$name")
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::TestFlight upload skipped: signing secrets not configured (${missing[*]}). See docs/CI-SPEC.md."
+            { echo '### TestFlight upload skipped'; echo "Missing secrets: ${missing[*]}"; } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Select Xcode
+        if: steps.gate.outputs.ready == 'true'
+        run: scripts/ci/select-xcode.sh
+      - name: Unit tests (Simulator)
+        if: steps.gate.outputs.ready == 'true'
+        run: |
+          udid="$(scripts/simulator.sh)"
+          xcodebuild test -project Quire.xcodeproj -scheme Quire \
+            -destination "platform=iOS Simulator,id=$udid" -derivedDataPath build/DerivedData \
+            -skipPackagePluginValidation -skipMacroValidation -skip-testing:QuireUITests
+      - name: Archive (Release, App Store signing via API key)
+        if: steps.gate.outputs.ready == 'true'
+        run: |
+          key="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
+          printf '%s' "$ASC_KEY_P8_BASE64" | base64 --decode > "$key"
+          xcodebuild archive -project Quire.xcodeproj -scheme Quire -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath build/Quire.xcarchive \
+            -skipPackagePluginValidation -skipMacroValidation \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$key" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Distribution" DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}"
+      - name: Export and upload to TestFlight
+        if: steps.gate.outputs.ready == 'true'
+        run: |
+          key="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
+          cp Config/ExportOptions.plist "$RUNNER_TEMP/ExportOptions.plist"
+          /usr/libexec/PlistBuddy -c "Add :teamID string $APPLE_TEAM_ID" "$RUNNER_TEMP/ExportOptions.plist"
+          xcodebuild -exportArchive -archivePath build/Quire.xcarchive \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath build/export \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$key" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+      - name: GitHub Release with dSYMs
+        if: steps.gate.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd build/Quire.xcarchive && zip -qr "$GITHUB_WORKSPACE/build/Quire-$TAG-dSYMs.zip" dSYMs)
+          contract="$(jq -r .contractVersion Packages/QuireKit/Sources/QuireAPI/Contract/mobile-v1/INDEX.json)"
+          prerelease=""; [[ "$TAG" == *-rc* ]] && prerelease="--prerelease"
+          gh release create "$TAG" "build/Quire-$TAG-dSYMs.zip" $prerelease --verify-tag \
+            --title "Quire iOS $TAG" --notes "TestFlight build ${{ github.run_number }}. Mobile contract $contract."
+      - name: Remove the API key
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8 "$RUNNER_TEMP/ExportOptions.plist"
