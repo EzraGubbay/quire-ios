@@ -43,7 +43,7 @@ jobs:
         run: |
           cd "$VENDORED/mobile-v1"
           jq -r '.files|to_entries[]|"\(.value)  \(.key)"' INDEX.json | sha256sum -c --quiet
-          extra="$(comm -13 <(jq -r '.files|keys[]' INDEX.json; echo INDEX.json) <(ls -1 | sort) | sort)"
+          extra="$(LC_ALL=C comm -13 <({ jq -r '.files|keys[]' INDEX.json; echo INDEX.json; } | LC_ALL=C sort) <(ls -1 | LC_ALL=C sort))"
           [ -z "$extra" ] || { echo "::error::Files not listed in INDEX.json: $extra"; exit 1; }
           spec="$(sha256sum ../mobile-v1.openapi.yaml | cut -d' ' -f1)"
           [ "$spec" = "$(jq -r .generatedFrom INDEX.json)" ] || { echo "::error::mobile-v1.openapi.yaml does not hash to INDEX.json generatedFrom. Run scripts/sync-contract.sh."; exit 1; }
