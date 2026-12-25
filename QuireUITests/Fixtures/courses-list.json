@@ -1,0 +1,32 @@
+[
+  {
+    "slug": "sample-course-alpha",
+    "id": "1b4e28ba-2fa1-41d2-883f-0016d3cca427",
+    "name": "Sample Course Alpha",
+    "code": "100001",
+    "semester": "Winter 2026",
+    "type": "lecture",
+    "fileCount": 12,
+    "semesterKey": {"year": 2026, "term": "winter", "sortKey": 20261}
+  },
+  {
+    "slug": "sample-course-beta",
+    "id": "2c5f39cb-3ab2-42e3-994a-1127e4ddb538",
+    "name": "קורס לדוגמה 1",
+    "code": "100002",
+    "semester": "Winter 2026",
+    "type": "lecture",
+    "fileCount": 8,
+    "semesterKey": {"year": 2026, "term": "winter", "sortKey": 20261}
+  },
+  {
+    "slug": "sample-course-gamma",
+    "id": "3d6a40dc-4bc3-43f4-aa5b-2238f5eec649",
+    "name": "Sample Course Gamma",
+    "code": "100003",
+    "semester": "Spring 2026",
+    "type": "lecture",
+    "fileCount": 7,
+    "semesterKey": {"year": 2026, "term": "spring", "sortKey": 20262}
+  }
+]
