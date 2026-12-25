@@ -16,6 +16,8 @@
 
             $$ (f * g)(t) = \\int_{-\\infty}^{\\infty} f(\\tau)\\, g(t - \\tau)\\, d\\tau $$
 
+            `code` ואז $z$ בסוף.
+
             English paragraph with inline $e^{i\\pi} + 1 = 0$ stays left to right.
             """
 
