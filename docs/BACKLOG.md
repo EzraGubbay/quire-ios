@@ -1,13 +1,12 @@
-# QMOB backlog — Quire for iOS (after Android)
+# QMOB backlog — Quire for iOS
 
-**Status: planned, not started.** Android (`EzraGubbay/quire-android`) ships completely first — through v1.1.0.
-The full Android backlog, whose stories the iOS ones mirror, is in
+**Status: in progress.** M1 is under way; the scaffold is merged. Story-level plan, acceptance criteria and sizes:
+[spec/roadmap.md](spec/roadmap.md). Android (`EzraGubbay/quire-android`) stories, which the iOS ones mirror, are in
 [quire-android/docs/BACKLOG.md](https://github.com/EzraGubbay/quire-android/blob/main/docs/BACKLOG.md).
 
 - The mobile API layer (QMOB-E1, `/api/mobile/v1` in `EzraGubbay/quire`) is shared — no iOS API epic.
-- **No push notifications on iOS.**
-- Native Swift + SwiftUI; same rules: epic → user story → tasks, 1 story = 1 PR, TDD, feature → `dev-rc` → `main`.
-- At iOS kickoff: write each planned story as a sub-issue (Goal, acceptance criteria, verification command, where to work, out of scope, Size XS–M), starting with iE0 whose first deliverable is the iOS CI specification.
+- **Push notifications are in scope** as M5 (v1.1.0), over APNs; the server stories live in `EzraGubbay/quire`.
+- Native Swift + SwiftUI; epic → user story → tasks, 1 story = 1 PR, TDD, feature branch → `main` (no `dev-rc` yet).
 
 ## Epics
 
@@ -20,7 +19,9 @@ The full Android backlog, whose stories the iOS ones mirror, is in
 | iE5 | [#5](https://github.com/EzraGubbay/quire-ios/issues/5) | E5 (quire-android#6) | Document viewer (PDFKit) + downloads | iOS Sprint 2 — Browse & Read (v0.2.0) |
 | iE6 | [#6](https://github.com/EzraGubbay/quire-ios/issues/6) | E6 (quire-android#7) | AI chat (streaming) | iOS Sprint 3 — AI Chat (v0.3.0) |
 | iE7 | [#7](https://github.com/EzraGubbay/quire-ios/issues/7) | E7 (quire-android#8) | Background upload / sync | iOS Sprint 4 — Sync & Release (v1.0.0) |
-| iE9 | [#8](https://github.com/EzraGubbay/quire-ios/issues/8) | E9 (quire-android#10) | Release: signing + distribution | iOS Sprint 4 — Sync & Release (v1.0.0) |
+| iE9 | [#8](https://github.com/EzraGubbay/quire-ios/issues/8) | E9 (quire-android#10) | Release: signing + distribution | iOS Sprint 1 (part 1) and Sprint 4 — Sync & Release (v1.0.0) |
+| iE8 | not filed yet | E8 (quire-android#9) | Push notifications over APNs | M5 — Push (v1.1.0) |
+| iE10 | not filed yet | — | iOS extras (widgets, Spotlight, App Intents, iPad) | M6 — after v1.1.0 |
 
 ## iE0 — Repo scaffold + CI/CD pipeline (Xcode, SwiftLint, XCTest, XCUITest) ([#1](https://github.com/EzraGubbay/quire-ios/issues/1))
 
@@ -65,7 +66,7 @@ Offline-first course, session, file and notes lists with type labels, filters an
 
 Planned stories:
 - e2e journey first
-- Persistence + repositories (SwiftData/GRDB — decide in iE0)
+- Persistence + repositories (GRDB)
 - Courses list
 - Course screen (Sessions · Files · Notes)
 - Files filters/sort
@@ -120,9 +121,21 @@ Planned stories:
 - Distribution channel (TestFlight vs ad-hoc — needs decision)
 - v1.0.0 acceptance
 
-## Sprints (milestones, all planned / closed)
+## iE8 — Push notifications over APNs (issue not filed yet)
 
-- iOS Sprint 1 — Scaffold, Shell & Sign-in (v0.1.0) — PLANNED — after Android v1.1.0. iE0 scaffold + CI, iE2 shell, iE3 auth.
-- iOS Sprint 2 — Browse & Read (v0.2.0) — PLANNED — after Android v1.1.0. iE4 browser, iE5 viewer + downloads.
-- iOS Sprint 3 — AI Chat (v0.3.0) — PLANNED — after Android v1.1.0. iE6 AI chat.
-- iOS Sprint 4 — Sync & Release (v1.0.0) — PLANNED — after Android v1.1.0. iE7 background sync/upload, iE9 release.
+APNs registration and transport on the server, then registration, a Notification Service Extension, tap routing and
+preferences in the app. Stories: [spec/roadmap.md](spec/roadmap.md) M5.
+
+## iE10 — iOS extras (issue not filed yet)
+
+Optional. Stories: [spec/roadmap.md](spec/roadmap.md) M6.
+
+## Sprints and milestones
+
+- iOS Sprint 1 — Scaffold, Shell & Sign-in (v0.1.0, M1) — IN PROGRESS. iE0 scaffold + CI, iE2 shell, iE3 auth, iE9
+  signing lane.
+- iOS Sprint 2 — Browse & Read (v0.2.0, M2). iE4 browser, iE5 viewer + downloads.
+- iOS Sprint 3 — AI Chat (v0.3.0, M3, MVP). iE6 AI chat.
+- iOS Sprint 4 — Sync & Release (v1.0.0, M4). iE7 background sync/upload, iE9 release.
+- M5 — Push (v1.1.0). iE8.
+- M6 — iOS extras (v1.2.0+). iE10.
