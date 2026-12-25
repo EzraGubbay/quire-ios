@@ -1,0 +1,12 @@
+// Shared by every configuration of every target in Quire.xcodeproj (wired in project.yml).
+#include "Version.xcconfig"
+
+// Signing. Agents and CI build for the Simulator only, ad-hoc ("Sign to Run Locally", no team), which still embeds
+// the entitlements so App Group and Keychain code runs in tests. Device and release builds supply a team: the
+// release workflow passes it on the command line; locally, put DEVELOPMENT_TEAM (and CODE_SIGN_STYLE = Automatic)
+// in Config/Signing.local.xcconfig, which is git-ignored.
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = -
+DEVELOPMENT_TEAM =
+
+#include? "Signing.local.xcconfig"

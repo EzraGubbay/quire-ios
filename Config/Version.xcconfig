@@ -1,0 +1,5 @@
+// The app's version. MARKETING_VERSION is MAJOR.MINOR.PATCH with no suffix (App Store Connect rejects one); the
+// release workflow checks that the git tag equals it. CI release builds override CURRENT_PROJECT_VERSION with the
+// GitHub run number, which App Store Connect requires to increase strictly.
+MARKETING_VERSION = 0.1.0
+CURRENT_PROJECT_VERSION = 1

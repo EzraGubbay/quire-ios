@@ -12,3 +12,10 @@ xcuserdata/
 *.xcuserstate
 .swiftpm/
 .DS_Store
+.env*
+Config/Signing.local.xcconfig
+
+# SwiftPM / build output
+.build/
+*.xcresult
+*.xctestproducts
