@@ -2,24 +2,30 @@
 
 ## 1. Decisions for the owner
 
-Each has a recommendation. D1 to D5 block M0; the rest can wait for the milestone named.
+Each has a recommendation. Rows marked **Resolved** (2026-12-25) are settled; the others stand as written.
 
 | # | Decision | Options | Recommendation | Why | Needed by |
 |---|---|---|---|---|---|
 | **D1** | Test device and Apple account | (a) Join the Apple Developer Program (yearly fee) and use an iPhone on iOS 18+; (b) free personal team (apps expire after 7 days, no TestFlight, no push); (c) simulator only | **(a)** | The owner's daily phone is Android. Without a paid account there is no TestFlight, no push, no background-transfer testing on real hardware, and the app expires weekly. A second-hand iPhone XS/XR or newer is enough | M0 |
-| **D2** | Push notifications on iOS | (a) Keep out of scope (current README/AGENTS); (b) in scope as M5 via direct APNs; (c) in scope via Firebase on iOS | **(b)**, but after v1.0.0 | Android shipped push and the request is parity. Direct APNs keeps third-party SDKs out of the app and needs no new server dependency. Doing it last keeps the MVP small. If (a), iOS sync relies on background refresh and foreground refresh only | M4 end |
+| **D2** | Push notifications on iOS | (a) Keep out of scope (current README/AGENTS); (b) in scope as M5 via direct APNs; (c) in scope via Firebase on iOS | **Resolved: (b)**, in scope as M5 (v1.1.0) via direct APNs | Android shipped push and the request is parity. Direct APNs keeps third-party SDKs out of the app and needs no new server dependency. Doing it last keeps the MVP small. If (a), iOS sync relies on background refresh and foreground refresh only | M4 end |
 | **D3** | Distribution | (a) TestFlight internal testing; (b) App Store (public or unlisted); (c) ad hoc | **(a)** | No Beta App Review, minutes from tag to phone, auto-updates, free crash reports. The 90-day build expiry is covered by one release per sprint. The App Store needs a public demo server for review and adds review risk ([testing-and-release.md](testing-and-release.md) §8) | M0 |
-| **D4** | Identifiers | Bundle id, App Group id, Keychain access group, URL scheme | Bundle id under a reverse domain the owner controls, `group.<bundle id>`, `<team id>.<bundle id>.shared`, scheme `quire` (same as Android) | These cannot change after the first TestFlight build without losing installs' data and Keychain items | M0 |
-| **D5** | API client | (a) swift-openapi-generator, output committed; (b) generator as a build plugin; (c) hand-written `Codable` DTOs like Android | **(a)**, confirmed by spike iE3-SP | Types come straight from the contract, so a contract change shows up as a compile error and a reviewable diff. Byte, NDJSON and background transfer paths stay hand-written either way. Fall back to (c) per operation if the spike finds gaps | M1 (spike) |
-| D6 | Persistence | GRDB vs SwiftData | **GRDB** | Explicit tested migrations, App Group sharing with two extensions, `Sendable` under Swift 6, FTS5 ([architecture.md](architecture.md) §5) | M2 |
-| D7 | Minimum iOS | 17, 18, 26 | **18** | Same devices as 17, better APIs; 26 drops 2018 iPhones ([architecture.md](architecture.md) §1) | M1 |
-| D8 | Release tooling | fastlane vs `xcodebuild` + App Store Connect API | **xcodebuild + API key** | No Ruby on the runner; few steps; fastlane as fallback | M1 |
-| D9 | Signing in CI | Manual certificate + profiles vs cloud-managed signing with the API key | **Cloud-managed with the API key** | One secret set, no certificate renewals to remember | M1 |
+| **D4** | Identifiers | Bundle id, App Group id, Keychain access group, URL scheme | **Resolved:** bundle id `com.ezragubbay.quire`, App Group `group.com.ezragubbay.quire`, Keychain group `$(AppIdentifierPrefix)com.ezragubbay.quire`, scheme `quire` | These cannot change after the first TestFlight build without losing installs' data and Keychain items | M0 |
+| **D5** | API client | (a) swift-openapi-generator, output committed; (b) generator as a build plugin; (c) hand-written `Codable` DTOs like Android | **Resolved: (a)**, spike iE3-SP first; hand-written DTOs as fallback | Types come straight from the contract, so a contract change shows up as a compile error and a reviewable diff. Byte, NDJSON and background transfer paths stay hand-written either way. Fall back to (c) per operation if the spike finds gaps | M1 (spike) |
+| D6 | Persistence | GRDB vs SwiftData | **Resolved: GRDB** | Explicit tested migrations, App Group sharing with two extensions, `Sendable` under Swift 6, FTS5 ([architecture.md](architecture.md) §5) | M2 |
+| D7 | Minimum iOS | 17, 18, 26 | **Resolved: 18** | Same devices as 17, better APIs; 26 drops 2018 iPhones ([architecture.md](architecture.md) §1) | M1 |
+| D8 | Release tooling | fastlane vs `xcodebuild` + App Store Connect API | **Resolved: xcodebuild + API key** | No Ruby on the runner; few steps; fastlane as fallback | M1 |
+| D9 | Signing in CI | Manual certificate + profiles vs cloud-managed signing with the API key | **Resolved: cloud-managed with the API key** | One secret set, no certificate renewals to remember | M1 |
 | D10 | Background sync interval setting | Keep Android's interval picker vs on/off | **On/off + "Sync now"** | iOS decides when refresh runs; an interval picker would promise what iOS does not deliver | M4 |
 | D11 | Share Extension options | Pick course only (Android MVP) vs course + type + session | **Course only** | Matches what Android shipped (quire-android issue 54 deferred type/session); uploads land in the course root anyway | M4 |
 | D12 | Text selection and search in the PDF viewer | Off (Android parity) vs on | **Selection on, search UI in extras (iE10-S4)** | PDFKit gives selection free and it helps copying formulas into chat; search is extra UI work | M2 |
-| D13 | Hebrew UI | English only (Android parity) vs Hebrew translation | **English, String Catalog from day one** | Parity, and translation stays cheap later | M1 |
+| D13 | Hebrew UI | English only (Android parity) vs Hebrew translation | **Resolved: English, String Catalog from day one** | Parity, and translation stays cheap later | M1 |
 | D14 | Timing | Start now vs after Android's in-flight A7 (change feed) lands | **Start M0 now** | M1 to M3 need nothing from A7; M4 is months away | now |
+
+### Pending with the owner
+
+- **May skipped journey tests (`XCTSkip("QMOB…")`) land on `main`?** The journey-first stories commit them, and with
+  no `dev-rc` yet they would land on `main`. [CI-SPEC.md](../CI-SPEC.md) says not without the owner's agreement.
+  `release.yml` already refuses any tag that contains one.
 
 ## 2. Risks
 
@@ -77,13 +83,10 @@ feature):
 - [ ] Device checklist run on both phones for anything touching background work or notifications.
 - [ ] `parity-matrix.md` updated in the same PR.
 
-## 4. Changes to existing docs, after the owner decides
+## 4. Changes to existing docs
 
-Not made in this PR, to keep it to the spec:
+`README.md`, `AGENTS.md` and `docs/BACKLOG.md` record the decisions above. Still open:
 
-- `README.md` and `AGENTS.md`: replace "No push notifications" with the D2 outcome; replace "frozen until Android
-  v1.1.0" with "open from iOS Sprint 1"; fill the decided bundle id, minimum iOS, persistence and commands.
-- `docs/BACKLOG.md`: regenerate from [roadmap.md](roadmap.md) once the stories exist as issues.
 - `quire-android/docs/BACKLOG.md` and `docs/SPRINTS.md`: the "iOS (after Android)" sections, and E8's "iOS push out of
   scope entirely" note.
 - quire `docs/api/CONTRACT.md` and `docs/architecture.md`: backend change B1.
