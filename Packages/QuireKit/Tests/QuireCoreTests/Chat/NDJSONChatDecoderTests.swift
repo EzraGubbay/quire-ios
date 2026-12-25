@@ -22,7 +22,8 @@ struct NDJSONChatDecoderTests {
     private struct NotAnError: Error {}
 
     @Test func serverRetryableWinsOverKind() throws {
-        let budget = try error(#"{"type":"error","code":"rate_limited","message":"x","kind":"budget","retryable":true}"#)
+        let line = #"{"type":"error","code":"rate_limited","message":"x","kind":"budget","retryable":true}"#
+        let budget = try error(line)
         #expect(budget.retryable)
         #expect(try !error(#"{"type":"error","code":"internal","message":"x","retryable":false}"#).retryable)
     }
@@ -90,6 +91,12 @@ struct NDJSONChatDecoderTests {
 
     @Test func crlfLineEndingsAreAccepted() {
         #expect(decode("{\"type\":\"delta\",\"text\":\"a\"}\r\n\r\n").events == [.delta("a")])
+    }
+
+    @Test func invalidUtf8IsReplacedNotDropped() {
+        var decoder = NDJSONChatDecoder()
+        let bytes = Array(#"{"type":"delta","text":"a"#.utf8) + [0xFF] + Array("\"}\n".utf8)
+        #expect(decoder.consume(bytes) == [.delta("a\u{FFFD}")])
     }
 
     /// U+2028 is legal unescaped inside a JSON string: only `\n` ends a line.
