@@ -94,16 +94,16 @@ jobs:
           fi
           untracked="$(git ls-files --others --exclude-standard -- Quire.xcodeproj)"
           [ -z "$untracked" ] || { echo "::error::Generated files are not committed: $untracked"; exit 1; }
-      - name: Package pins agree
-        run: |
-          if [ -f Packages/QuireKit/Package.resolved ]; then
-            cmp Packages/QuireKit/Package.resolved Quire.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved \
-              || { echo "::error::Package.resolved copies differ. Run 'make project' after resolving."; exit 1; }
-          fi
       - uses: actions/cache@v4
         with:
           path: build/SourcePackages
           key: spm-${{ runner.os }}-${{ hashFiles('Packages/QuireKit/Package.resolved', '.xcode-version') }}
+      - name: Resolve packages and check they equal the committed pins
+        run: |
+          mkdir -p build
+          xcodebuild -resolvePackageDependencies -project Quire.xcodeproj -scheme Quire \
+            -clonedSourcePackagesDirPath build/SourcePackages > build/resolve.log 2>&1 || { cat build/resolve.log; exit 1; }
+          python3 scripts/ci/check-pins.py build/resolve.log
       - name: Build for testing (Simulator, unsigned team)
         run: |
           mkdir -p build
@@ -112,7 +112,7 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build/DerivedData \
             -clonedSourcePackagesDirPath build/SourcePackages \
-            -onlyUsePackageVersionsFromResolvedFile \
+            -disableAutomaticPackageResolution \
             -skipPackagePluginValidation -skipMacroValidation \
             -testProductsPath "$TEST_PRODUCTS" \
             > build/build.log 2>&1 || { grep -E 'error:' build/build.log | sort -u | head -80; tail -40 build/build.log; exit 1; }
