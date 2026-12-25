@@ -1,0 +1,214 @@
+# iOS CI — the judge for the hard rules (spec: docs/CI-SPEC.md).
+#   PR into dev-rc : detect + build + lint + unit-tests must pass.
+#   PR into main   : the same plus e2e (XCUITest journeys).
+# Job names are the required status-check contexts — do not rename them. No signing anywhere in this workflow:
+# everything builds and runs on the iOS Simulator with ad-hoc signing (Config/Base.xcconfig).
+name: CI
+
+on:
+  pull_request:
+    branches: [dev-rc, main]
+  push:
+    branches: [dev-rc, main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # Pinned tools. Xcode comes from .xcode-version; the runner image (runs-on) must ship that Xcode.
+  XCODEGEN_VERSION: 2.49.1
+  XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
+  SIM_DEVICE_TYPE: iPhone 16
+  TEST_PRODUCTS: build/Quire.xctestproducts
+
+jobs:
+  detect:
+    name: detect
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      project: ${{ steps.d.outputs.project }}
+      ui_tests: ${{ steps.d.outputs.ui_tests }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: d
+        name: Detect what exists yet
+        run: |
+          flag() { if [ "$2" = "yes" ]; then echo "$1=true" >> "$GITHUB_OUTPUT"; else echo "$1=false" >> "$GITHUB_OUTPUT"; fi; }
+          p=no; [ -f project.yml ] && [ -f Quire.xcodeproj/project.pbxproj ] && [ -f Packages/QuireKit/Package.swift ] && p=yes
+          u=no; [ "$p" = yes ] && find QuireUITests -name '*.swift' 2>/dev/null | grep -q . && u=yes
+          flag project "$p"; flag ui_tests "$u"
+          echo "project=$p uiTests=$u"
+      - name: No secrets tracked in git
+        run: |
+          if git ls-files | grep -E '\.(p12|mobileprovision|cer|jks|keystore)$|(^|/)AuthKey_[^/]*\.p8$|(^|/)\.env|(^|/)Signing\.local\.xcconfig$|xcuserdata/'; then
+            echo "::error::Signing material, keys, .env files or xcuserdata must never be committed."; exit 1
+          fi
+
+  lint:
+    name: lint
+    needs: detect
+    if: needs.detect.outputs.project == 'true'
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        run: scripts/ci/select-xcode.sh
+      - name: SwiftLint (strict)
+        run: |
+          command -v swiftlint >/dev/null || brew install swiftlint
+          swiftlint version
+          swiftlint --strict --reporter github-actions-logging
+      - name: swift-format lint (strict)
+        run: |
+          xcrun swift-format lint --strict --recursive --parallel \
+            Quire QuireTests QuireUITests Packages/QuireKit/Sources Packages/QuireKit/Tests Packages/QuireKit/Package.swift
+
+  build:
+    name: build
+    needs: detect
+    if: needs.detect.outputs.project == 'true'
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        run: scripts/ci/select-xcode.sh
+      - name: Install XcodeGen ${{ env.XCODEGEN_VERSION }}
+        run: scripts/ci/install-xcodegen.sh "$XCODEGEN_VERSION" "$XCODEGEN_SHA256"
+      - name: Committed Quire.xcodeproj matches project.yml
+        run: |
+          scripts/generate-project.sh
+          if ! git diff --exit-code --stat -- Quire.xcodeproj; then
+            echo "::error::Quire.xcodeproj is out of date. Run 'make project' and commit the result."; exit 1
+          fi
+          untracked="$(git ls-files --others --exclude-standard -- Quire.xcodeproj)"
+          [ -z "$untracked" ] || { echo "::error::Generated files are not committed: $untracked"; exit 1; }
+      - name: Package pins agree
+        run: |
+          if [ -f Packages/QuireKit/Package.resolved ]; then
+            cmp Packages/QuireKit/Package.resolved Quire.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved \
+              || { echo "::error::Package.resolved copies differ. Run 'make project' after resolving."; exit 1; }
+          fi
+      - uses: actions/cache@v4
+        with:
+          path: build/SourcePackages
+          key: spm-${{ runner.os }}-${{ hashFiles('Packages/QuireKit/Package.resolved', '.xcode-version') }}
+      - name: Build for testing (Simulator, unsigned team)
+        run: |
+          mkdir -p build
+          xcodebuild build-for-testing \
+            -project Quire.xcodeproj -scheme Quire \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/DerivedData \
+            -clonedSourcePackagesDirPath build/SourcePackages \
+            -onlyUsePackageVersionsFromResolvedFile \
+            -skipPackagePluginValidation -skipMacroValidation \
+            -testProductsPath "$TEST_PRODUCTS" \
+            > build/build.log 2>&1 || { grep -E 'error:' build/build.log | sort -u | head -80; tail -40 build/build.log; exit 1; }
+          grep -E ' warning: ' build/build.log | sort -u | head -40 || true
+          tail -3 build/build.log
+          test -d "$TEST_PRODUCTS"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test-products
+          path: ${{ env.TEST_PRODUCTS }}
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: build-log
+          path: build/build.log
+          retention-days: 7
+
+  unit-tests:
+    name: unit-tests
+    needs: [detect, build]
+    if: needs.detect.outputs.project == 'true'
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        run: scripts/ci/select-xcode.sh
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-products
+          path: ${{ env.TEST_PRODUCTS }}
+      - name: Boot the pinned Simulator
+        id: sim
+        run: |
+          udid="$(scripts/simulator.sh)"
+          xcrun simctl boot "$udid" || true
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+      - name: Package, host-app and design-system tests (Simulator)
+        run: |
+          xcodebuild test-without-building \
+            -testProductsPath "$TEST_PRODUCTS" \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            -skip-testing:QuireUITests \
+            -resultBundlePath build/unit-tests.xcresult
+      - name: QuireKit tests on macOS (swift test)
+        run: swift test --package-path Packages/QuireKit
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unit-tests-xcresult
+          path: build/unit-tests.xcresult
+          retention-days: 7
+          if-no-files-found: ignore
+
+  e2e:
+    name: e2e
+    needs: [detect, build]
+    if: >-
+      needs.detect.outputs.ui_tests == 'true' &&
+      (github.event_name != 'pull_request' || github.base_ref == 'main')
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      # Release gate: a release PR (dev-rc → main) must not ship skipped journey cases. While the repo has no
+      # dev-rc (bootstrap), feature PRs target main directly and the gate does not apply to them.
+      - name: Release gate (no skipped journey cases)
+        if: github.event_name == 'pull_request' && github.base_ref == 'main' && github.head_ref == 'dev-rc'
+        run: |
+          if grep -rn 'XCTSkip("QMOB' QuireUITests/; then
+            echo "::error::Skipped journey cases remain; a release PR into main needs every journey green."; exit 1
+          fi
+      - name: Select Xcode
+        run: scripts/ci/select-xcode.sh
+      - uses: actions/download-artifact@v4
+        with:
+          name: test-products
+          path: ${{ env.TEST_PRODUCTS }}
+      - name: Boot the pinned Simulator
+        id: sim
+        run: |
+          udid="$(scripts/simulator.sh)"
+          xcrun simctl boot "$udid" || true
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+      - name: XCUITest journeys
+        run: |
+          xcodebuild test-without-building \
+            -testProductsPath "$TEST_PRODUCTS" \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            -only-testing:QuireUITests \
+            -resultBundlePath build/e2e.xcresult
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-xcresult
+          path: build/e2e.xcresult
+          retention-days: 7
+          if-no-files-found: ignore
